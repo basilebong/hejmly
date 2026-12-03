@@ -77,12 +77,12 @@ runs against the built Docker image and lives in `apps/web/e2e/`.
 
 Each `packages/app-*` exports four subpaths:
 
-| Path        | What                                          | Browser? |
-|-------------|-----------------------------------------------|----------|
-| `./shared`  | state machines, types, Valibot schemas        | yes      |
-| `./server`  | Drizzle schema, Hono routes, services         | no       |
-| `./tools`   | MCP tool definitions                          | no       |
-| `./ui`      | React components reusable across entry points | yes      |
+| Path       | What                                          | Browser? |
+| ---------- | --------------------------------------------- | -------- |
+| `./shared` | state machines, types, Valibot schemas        | yes      |
+| `./server` | Drizzle schema, Hono routes, services         | no       |
+| `./tools`  | MCP tool definitions                          | no       |
+| `./ui`     | React components reusable across entry points | yes      |
 
 The frontend imports `/shared` and `/ui` only. Importing `/server` or `/tools`
 from browser code fails to type-check.
@@ -137,6 +137,7 @@ any user row is created.
    - `http://localhost:5173/api/auth/callback/google` (local dev)
    - `https://<your-domain>/api/auth/callback/google` (production)
 5. Copy the Client ID + Client Secret into `.env`:
+
    ```ini
    GOOGLE_ID=<client id>
    GOOGLE_SECRET=<client secret>
@@ -268,7 +269,7 @@ off on that device; turn them on again after signing back in.
 ## Common commands
 
 | Command                    | What                                            |
-|----------------------------|-------------------------------------------------|
+| -------------------------- | ----------------------------------------------- |
 | `pnpm dev`                 | Server + Vite, hot reload                       |
 | `pnpm test`                | `bun test`                                      |
 | `pnpm typecheck`           | `tsc -b --noEmit` across the workspace          |

@@ -20,11 +20,11 @@ export const RecipeCard = ({ recipe, imageSrc }: RecipeCardProps): ReactElement 
       />
     )}
     <div className="min-w-0 flex-1">
-      <div className="truncate font-semibold text-[15px] text-slate-900 leading-tight">
+      <div className="truncate text-[15px] leading-tight font-semibold text-slate-900">
         {recipe.title}
       </div>
       <div className="mt-1.5 flex items-center gap-2.5 text-[12px] text-slate-500">
-        <span className="font-semibold text-[10px] text-slate-400 uppercase tracking-wider">
+        <span className="text-[10px] font-semibold tracking-wider text-slate-400 uppercase">
           {recipe.category}
         </span>
         <span className="text-slate-300">·</span>

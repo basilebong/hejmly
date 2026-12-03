@@ -37,7 +37,7 @@ export const CreateRecipeScreen = (): ReactElement => {
       cancelSlot={
         <Link
           to="/recipes"
-          className="px-2 font-medium text-[15px] text-slate-500 active:text-slate-700"
+          className="px-2 text-[15px] font-medium text-slate-500 active:text-slate-700"
         >
           Cancel
         </Link>

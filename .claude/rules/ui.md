@@ -89,7 +89,10 @@ bunx shadcn@latest add dropdown-menu
 
 ```tsx
 import {
-  DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem,
+  DropdownMenu,
+  DropdownMenuTrigger,
+  DropdownMenuContent,
+  DropdownMenuItem,
 } from "@/components/ui/dropdown-menu";
 
 function MyDropdown({ items }) {
@@ -99,7 +102,9 @@ function MyDropdown({ items }) {
         <Button>Menu</Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent>
-        {items.map(i => <DropdownMenuItem key={i.id}>{i.label}</DropdownMenuItem>)}
+        {items.map((i) => (
+          <DropdownMenuItem key={i.id}>{i.label}</DropdownMenuItem>
+        ))}
       </DropdownMenuContent>
     </DropdownMenu>
   );

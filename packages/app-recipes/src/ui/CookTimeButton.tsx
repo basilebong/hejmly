@@ -29,7 +29,7 @@ export const CookTimeButton = ({
       <button
         type="button"
         onClick={() => onStart(id, label, minutes)}
-        className="flex h-14 w-full items-center justify-center gap-2.5 rounded-2xl border-[1.5px] font-semibold text-[16px] transition active:scale-[0.99]"
+        className="flex h-14 w-full items-center justify-center gap-2.5 rounded-2xl border-[1.5px] text-[16px] font-semibold transition active:scale-[0.99]"
         style={{ borderColor: accent, color: accent }}
       >
         <TimerIcon size={22} />
@@ -52,7 +52,7 @@ export const CookTimeButton = ({
           <TimerIcon size={20} weight="fill" className="animate-pulse" />
           {label}
         </span>
-        <span className="relative font-semibold text-[22px] tabular-nums">
+        <span className="relative text-[22px] font-semibold tabular-nums">
           {formatClock(remainingMs)}
         </span>
       </button>
@@ -62,14 +62,14 @@ export const CookTimeButton = ({
         type="button"
         onClick={() => onCancel(id)}
         aria-label={`Dismiss ${label} timer`}
-        className="flex h-14 w-full animate-oh-ring items-center justify-between rounded-2xl px-5 text-white transition active:scale-[0.99]"
+        className="animate-oh-ring flex h-14 w-full items-center justify-between rounded-2xl px-5 text-white transition active:scale-[0.99]"
         style={{ background: accent }}
       >
         <span className="inline-flex items-center gap-2 font-semibold">
           <TimerIcon size={20} weight="fill" />
           {label}
         </span>
-        <span className="font-semibold text-[18px]">Time's up</span>
+        <span className="text-[18px] font-semibold">Time's up</span>
       </button>
     ))
     .exhaustive();

@@ -13,7 +13,7 @@ export const Wordmark = ({ size = "lg" }: WordmarkProps): React.ReactElement => 
     </div>
     <span
       className={cn(
-        "font-semibold text-slate-900 tracking-tight",
+        "font-semibold tracking-tight text-slate-900",
         size === "lg" ? "text-[28px]" : "text-[20px]",
       )}
     >

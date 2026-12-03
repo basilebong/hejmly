@@ -2,7 +2,7 @@
 
 ## Default: no comments
 
-Well-named identifiers explain *what* the code does. The code itself shows *how*. Don't restate either.
+Well-named identifiers explain _what_ the code does. The code itself shows _how_. Don't restate either.
 
 If you can delete the comment and a future reader wouldn't be confused, delete it. If you're writing the comment because you feel obligated, delete it.
 

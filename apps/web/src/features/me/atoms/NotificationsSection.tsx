@@ -42,13 +42,13 @@ const Row = ({ icon, title, description, action, control }: RowProps): ReactElem
       </span>
       <div className="min-w-0 flex-1">
         <label htmlFor={controlId} className="block">
-          <span id={titleId} className="block font-medium text-base text-slate-900">
+          <span id={titleId} className="block text-base font-medium text-slate-900">
             {title}
           </span>
           <span
             id={hintId}
             aria-live="polite"
-            className="mt-0.5 block text-slate-600 text-sm leading-snug"
+            className="mt-0.5 block text-sm leading-snug text-slate-600"
           >
             {description}
           </span>
@@ -62,7 +62,7 @@ const Row = ({ icon, title, description, action, control }: RowProps): ReactElem
               refocus.current = true;
               action.onClick();
             }}
-            className="mt-1 -ml-1 inline-flex min-h-11 items-center rounded-md px-1 font-medium text-slate-900 text-sm underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900"
+            className="mt-1 -ml-1 inline-flex min-h-11 items-center rounded-md px-1 text-sm font-medium text-slate-900 underline underline-offset-2 focus-visible:ring-2 focus-visible:ring-slate-900 focus-visible:outline-none"
           >
             {action.pending ? "Checking…" : action.label}
           </button>
@@ -189,7 +189,7 @@ export const NotificationsSection = ({ notifications }: { notifications: Notific
           noteId={noteId}
         />
       </div>
-      <p id={noteId} className="px-5 pt-2 text-slate-600 text-sm leading-snug">
+      <p id={noteId} className="px-5 pt-2 text-sm leading-snug text-slate-600">
         Grocery and task settings apply to every device where notifications are on.
       </p>
     </section>

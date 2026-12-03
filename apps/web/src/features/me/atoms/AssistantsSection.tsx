@@ -59,7 +59,7 @@ export const AssistantsSection = ({
           <button
             type="button"
             onClick={onRetry}
-            className="mt-2 inline-flex min-h-11 items-center font-medium text-[13px] text-slate-900"
+            className="mt-2 inline-flex min-h-11 items-center text-[13px] font-medium text-slate-900"
           >
             Try again
           </button>
@@ -78,8 +78,8 @@ export const AssistantsSection = ({
               <PlugsIcon size={22} weight="duotone" className="text-slate-400" />
             </div>
             <div className="min-w-0 flex-1">
-              <div className="font-medium text-[15px] text-slate-900">No assistants connected</div>
-              <div className="mt-0.5 text-[13px] text-slate-500 leading-relaxed">
+              <div className="text-[15px] font-medium text-slate-900">No assistants connected</div>
+              <div className="mt-0.5 text-[13px] leading-relaxed text-slate-500">
                 When you sign Claude or another MCP client into Hejmly, it'll appear here.
               </div>
             </div>
@@ -93,7 +93,7 @@ export const AssistantsSection = ({
     <>
       <SectionLabel
         right={
-          <span className="font-medium text-[11px] text-slate-400 tabular-nums">
+          <span className="text-[11px] font-medium text-slate-400 tabular-nums">
             {assistants.length}
           </span>
         }
@@ -111,7 +111,7 @@ export const AssistantsSection = ({
         ))}
       </div>
       <div className="bg-white px-5 pt-2 pb-1">
-        <p className="text-[12px] text-slate-400 leading-relaxed">
+        <p className="text-[12px] leading-relaxed text-slate-400">
           Each connection can see and change anything in your house. Revoke any you don't recognise.
         </p>
       </div>

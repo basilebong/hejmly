@@ -46,7 +46,7 @@ export const DuePicker = ({ id, value, today, onChange }: DuePickerProps): React
           value={value}
           onChange={(e) => onChange(e.currentTarget.value)}
           className={cn(
-            "flex min-h-12 w-full min-w-0 flex-1 items-center rounded-xl border-[1.5px] border-slate-500 bg-white px-4 text-base outline-none transition-colors focus:border-slate-900 focus:ring-1 focus:ring-slate-900",
+            "flex min-h-12 w-full min-w-0 flex-1 items-center rounded-xl border-[1.5px] border-slate-500 bg-white px-4 text-base transition-colors outline-none focus:border-slate-900 focus:ring-1 focus:ring-slate-900",
             value === "" ? "text-slate-500" : "text-slate-900",
           )}
         />
@@ -55,7 +55,7 @@ export const DuePicker = ({ id, value, today, onChange }: DuePickerProps): React
             type="button"
             onClick={() => onChange("")}
             aria-label="Remove due date"
-            className="grid size-12 shrink-0 place-items-center rounded-xl text-slate-600 outline-none transition focus-visible:ring-2 focus-visible:ring-slate-900 active:bg-slate-100"
+            className="grid size-12 shrink-0 place-items-center rounded-xl text-slate-600 transition outline-none focus-visible:ring-2 focus-visible:ring-slate-900 active:bg-slate-100"
           >
             <XIcon size={18} weight="bold" />
           </button>

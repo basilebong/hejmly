@@ -25,18 +25,18 @@ export const ProjectHeader = ({
         {trailing}
       </div>
       <div className="px-5">
-        <h1 className="font-semibold text-[22px] text-slate-900 leading-tight tracking-tight">
+        <h1 className="text-[22px] leading-tight font-semibold tracking-tight text-slate-900">
           {name}
         </h1>
         {description !== null && description.length > 0 && (
-          <p className="mt-1 text-pretty text-[14px] text-slate-500 leading-relaxed">
+          <p className="mt-1 text-[14px] leading-relaxed text-pretty text-slate-500">
             {description}
           </p>
         )}
         {total > 0 && (
           <div className="mt-3 flex items-center gap-2.5">
             <ProgressBar counts={counts} label={`${name} progress`} />
-            <span className="shrink-0 text-slate-500 text-xs tabular-nums">
+            <span className="shrink-0 text-xs text-slate-500 tabular-nums">
               {counts.done} of {total} done
             </span>
           </div>

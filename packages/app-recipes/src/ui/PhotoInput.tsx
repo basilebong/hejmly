@@ -87,7 +87,7 @@ export const PhotoInput = ({ value, onChange, onError }: PhotoInputProps): React
           onClick={pick}
           disabled={busy}
           aria-label="Add a photo"
-          className="grid h-40 w-full place-items-center rounded-2xl border-2 border-slate-200 border-dashed text-slate-400 transition active:bg-slate-50 disabled:opacity-60"
+          className="grid h-40 w-full place-items-center rounded-2xl border-2 border-dashed border-slate-200 text-slate-400 transition active:bg-slate-50 disabled:opacity-60"
         >
           <div className="flex flex-col items-center gap-1.5">
             {busy ? (
@@ -95,7 +95,7 @@ export const PhotoInput = ({ value, onChange, onError }: PhotoInputProps): React
             ) : (
               <CameraIcon size={30} weight="duotone" />
             )}
-            <span className="font-medium text-[13px]">{busy ? "Adding…" : "Add a photo"}</span>
+            <span className="text-[13px] font-medium">{busy ? "Adding…" : "Add a photo"}</span>
           </div>
         </button>
       ) : (
@@ -106,7 +106,7 @@ export const PhotoInput = ({ value, onChange, onError }: PhotoInputProps): React
               type="button"
               onClick={pick}
               disabled={busy}
-              className="inline-flex min-h-11 items-center gap-1.5 rounded-full bg-white/90 px-4 font-medium text-[13px] text-slate-800 backdrop-blur transition active:scale-95"
+              className="inline-flex min-h-11 items-center gap-1.5 rounded-full bg-white/90 px-4 text-[13px] font-medium text-slate-800 backdrop-blur transition active:scale-95"
             >
               <CameraIcon size={16} weight="bold" />
               Change

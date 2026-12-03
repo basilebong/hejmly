@@ -67,10 +67,10 @@ export const CheckingScreen = (): React.ReactElement => {
   return (
     <main className="flex min-h-dvh flex-col bg-slate-50 pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]">
       <div className="-mt-12 flex flex-1 flex-col items-center justify-center px-8">
-        <div className="grid size-20 place-items-center rounded-full bg-gradient-to-br from-amber-300 to-rose-400 font-semibold text-[28px] text-white shadow-md shadow-rose-400/20">
+        <div className="grid size-20 place-items-center rounded-full bg-gradient-to-br from-amber-300 to-rose-400 text-[28px] font-semibold text-white shadow-md shadow-rose-400/20">
           {identity.initial}
         </div>
-        <div className="mt-6 font-semibold text-[20px] text-slate-900">
+        <div className="mt-6 text-[20px] font-semibold text-slate-900">
           Welcome back, {identity.name}
         </div>
         <div className="mt-3 inline-flex items-center gap-2 text-[13px] text-slate-500">

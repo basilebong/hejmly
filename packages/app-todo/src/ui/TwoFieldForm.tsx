@@ -59,7 +59,7 @@ export const TwoFieldForm = <T,>({
     >
       <div className="mt-2 space-y-3">
         <label className="block">
-          <span className="font-medium text-slate-600 text-xs uppercase tracking-wider">
+          <span className="text-xs font-medium tracking-wider text-slate-600 uppercase">
             {copy.primaryLabel}
           </span>
           <input
@@ -72,14 +72,14 @@ export const TwoFieldForm = <T,>({
             onChange={(e) => setPrimary(e.currentTarget.value)}
             placeholder={copy.primaryPlaceholder}
             ref={primaryRef}
-            className="mt-1.5 flex min-h-12 w-full items-center rounded-xl border-[1.5px] border-slate-500 bg-white px-4 text-base text-slate-900 outline-none transition-colors placeholder:text-slate-500 focus:border-slate-900 focus:ring-1 focus:ring-slate-900"
+            className="mt-1.5 flex min-h-12 w-full items-center rounded-xl border-[1.5px] border-slate-500 bg-white px-4 text-base text-slate-900 transition-colors outline-none placeholder:text-slate-500 focus:border-slate-900 focus:ring-1 focus:ring-slate-900"
           />
         </label>
 
         <label className="block">
-          <span className="font-medium text-slate-600 text-xs uppercase tracking-wider">
+          <span className="text-xs font-medium tracking-wider text-slate-600 uppercase">
             {copy.secondaryLabel}{" "}
-            <span className="font-normal text-slate-500 normal-case tracking-normal">
+            <span className="font-normal tracking-normal text-slate-500 normal-case">
               — optional
             </span>
           </span>
@@ -91,7 +91,7 @@ export const TwoFieldForm = <T,>({
             value={secondary}
             onChange={(e) => setSecondary(e.currentTarget.value)}
             placeholder={copy.secondaryPlaceholder}
-            className="mt-1.5 flex min-h-12 w-full resize-none rounded-xl border-[1.5px] border-slate-500 bg-white px-4 py-2.5 text-base text-slate-800 outline-none transition-colors placeholder:text-slate-500 focus:border-slate-900 focus:ring-1 focus:ring-slate-900"
+            className="mt-1.5 flex min-h-12 w-full resize-none rounded-xl border-[1.5px] border-slate-500 bg-white px-4 py-2.5 text-base text-slate-800 transition-colors outline-none placeholder:text-slate-500 focus:border-slate-900 focus:ring-1 focus:ring-slate-900"
           />
         </label>
 
@@ -110,7 +110,7 @@ export const TwoFieldForm = <T,>({
       <div className="space-y-2.5 pt-4">
         <button
           type="submit"
-          className="flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl bg-slate-900 font-medium text-base text-white transition active:scale-[0.98]"
+          className="flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl bg-slate-900 text-base font-medium text-white transition active:scale-[0.98]"
         >
           {copy.submitLabel}
         </button>

@@ -27,7 +27,7 @@ export const ProjectRow = ({
     <div className="flex min-h-[76px] items-center gap-3.5 py-3.5">
       <span
         aria-hidden="true"
-        className="grid size-11 shrink-0 place-items-center rounded-xl font-semibold text-base"
+        className="grid size-11 shrink-0 place-items-center rounded-xl text-base font-semibold"
         style={{ background: palette.bg, color: palette.fg }}
       >
         {project.name.trim().charAt(0).toUpperCase() || "·"}
@@ -36,14 +36,14 @@ export const ProjectRow = ({
         <div className="flex items-center gap-2">
           <span
             className={cn(
-              "truncate font-medium text-base leading-tight",
+              "truncate text-base leading-tight font-medium",
               saving || failed ? "text-slate-400 italic" : "text-slate-900",
             )}
           >
             {project.name}
           </span>
           {saving && (
-            <span className="inline-flex shrink-0 items-center gap-1 font-semibold text-[10px] text-slate-400 uppercase tracking-wider">
+            <span className="inline-flex shrink-0 items-center gap-1 text-[10px] font-semibold tracking-wider text-slate-400 uppercase">
               <span className="size-1.5 animate-pulse rounded-full bg-slate-400" />
               Saving
             </span>
@@ -52,7 +52,7 @@ export const ProjectRow = ({
             <button
               type="button"
               onClick={onRetry}
-              className="inline-flex min-h-11 shrink-0 items-center gap-1 font-semibold text-[10px] text-rose-600 uppercase tracking-wider"
+              className="inline-flex min-h-11 shrink-0 items-center gap-1 text-[10px] font-semibold tracking-wider text-rose-600 uppercase"
             >
               <WarningCircleIcon size={11} weight="fill" />
               Retry
@@ -60,17 +60,17 @@ export const ProjectRow = ({
           )}
         </div>
         {project.description !== null && project.description.length > 0 && (
-          <span className="mt-0.5 truncate text-slate-500 text-sm leading-snug">
+          <span className="mt-0.5 truncate text-sm leading-snug text-slate-500">
             {project.description}
           </span>
         )}
         <div className="mt-2 flex items-center gap-2.5">
           {total === 0 ? (
-            <span className="text-slate-400 text-xs">No tasks yet</span>
+            <span className="text-xs text-slate-400">No tasks yet</span>
           ) : (
             <>
               <ProgressBar counts={project.taskCounts} label={`${project.name} progress`} />
-              <span className="shrink-0 text-slate-500 text-xs tabular-nums">
+              <span className="shrink-0 text-xs text-slate-500 tabular-nums">
                 {open === 0 ? "All done" : `${open} open`}
               </span>
             </>

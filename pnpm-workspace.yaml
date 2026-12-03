@@ -44,7 +44,7 @@ resolutionMode: highest
 # from an optional dependency. Kept in the parsed form so the allowlist is
 # correct if ignoreScripts is ever relaxed.
 allowBuilds:
-  '@biomejs/biome': true
+  "@biomejs/biome": true
   esbuild: true
 
 blockExoticSubdeps: true
@@ -100,5 +100,4 @@ overrides:
   # Re-tested this cycle by dropping the entry: glob 11.1.0 and minimatch 10.2.6
   # come back with both advisories. Remove once a workbox-build release declares
   # glob >=14.0.2.
-  "workbox-build>glob": "14.0.2"
-
+  "workbox-build>glob": "14.0.7"

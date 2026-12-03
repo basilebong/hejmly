@@ -62,10 +62,10 @@ export const ConsentScreen = (): React.ReactElement => {
           <PlugsConnectedIcon size={24} weight="fill" />
         </div>
 
-        <h1 className="mt-6 font-semibold text-[26px] text-slate-900 leading-[1.15] tracking-tight">
+        <h1 className="mt-6 text-[26px] leading-[1.15] font-semibold tracking-tight text-slate-900">
           Connect an app?
         </h1>
-        <p className="mt-3 max-w-[300px] text-[15px] text-slate-500 leading-relaxed">
+        <p className="mt-3 max-w-[300px] text-[15px] leading-relaxed text-slate-500">
           {appLabel === undefined
             ? "An application wants to connect to your Hejmly account."
             : `“${appLabel}” wants to connect to your Hejmly account.`}
@@ -85,7 +85,7 @@ export const ConsentScreen = (): React.ReactElement => {
         {status.kind === "error" ? (
           <div className="mt-6 flex items-start gap-2.5 rounded-xl border border-rose-100 bg-rose-50 px-4 py-3">
             <WarningCircleIcon size={18} weight="fill" className="mt-0.5 shrink-0 text-rose-600" />
-            <div className="text-[13px] text-rose-800 leading-snug">{status.message}</div>
+            <div className="text-[13px] leading-snug text-rose-800">{status.message}</div>
           </div>
         ) : null}
 
@@ -97,7 +97,7 @@ export const ConsentScreen = (): React.ReactElement => {
             onClick={() => decide(true)}
             disabled={submitting}
             className={cn(
-              "min-h-12 w-full rounded-2xl bg-slate-900 font-medium text-base text-white",
+              "min-h-12 w-full rounded-2xl bg-slate-900 text-base font-medium text-white",
               "hover:bg-slate-900/95 active:scale-[0.99]",
             )}
           >
@@ -109,7 +109,7 @@ export const ConsentScreen = (): React.ReactElement => {
             onClick={() => decide(false)}
             disabled={submitting}
             className={cn(
-              "min-h-12 w-full rounded-2xl border-slate-300 bg-white font-medium text-base text-slate-700",
+              "min-h-12 w-full rounded-2xl border-slate-300 bg-white text-base font-medium text-slate-700",
               "hover:bg-slate-50 active:scale-[0.99]",
             )}
           >

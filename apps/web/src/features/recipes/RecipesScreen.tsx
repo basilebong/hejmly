@@ -34,7 +34,7 @@ export const RecipesScreen = (): ReactElement => {
     return (
       <main className="flex h-dvh flex-col overflow-hidden bg-slate-50">
         <header className="shrink-0 bg-white px-5 pt-[max(env(safe-area-inset-top),0.5rem)] pb-3">
-          <h1 className="font-semibold text-2xl text-slate-900 tracking-tight">Recipes</h1>
+          <h1 className="text-2xl font-semibold tracking-tight text-slate-900">Recipes</h1>
         </header>
         <div className="flex-1 space-y-3 bg-white px-5 pt-3">
           {[0, 1, 2, 3].map((i) => (
@@ -58,13 +58,13 @@ export const RecipesScreen = (): ReactElement => {
         <div className="flex flex-1 flex-col items-center justify-center gap-4 px-8 text-center">
           <WarningCircleIcon size={40} weight="fill" className="text-slate-300" />
           <div>
-            <p className="font-medium text-base text-slate-900">Couldn't load recipes</p>
-            <p className="mt-1 text-slate-500 text-sm">Check your connection and try again.</p>
+            <p className="text-base font-medium text-slate-900">Couldn't load recipes</p>
+            <p className="mt-1 text-sm text-slate-500">Check your connection and try again.</p>
           </div>
           <button
             type="button"
             onClick={() => void recipes.refetch()}
-            className="flex min-h-11 items-center justify-center rounded-2xl bg-slate-900 px-6 font-medium text-base text-white transition active:scale-[0.98]"
+            className="flex min-h-11 items-center justify-center rounded-2xl bg-slate-900 px-6 text-base font-medium text-white transition active:scale-[0.98]"
           >
             Try again
           </button>
@@ -77,8 +77,8 @@ export const RecipesScreen = (): ReactElement => {
   return (
     <main className="flex h-dvh flex-col overflow-hidden bg-slate-50">
       <header className="shrink-0 bg-white px-5 pt-[max(env(safe-area-inset-top),0.5rem)] pb-2">
-        <h1 className="font-semibold text-2xl text-slate-900 tracking-tight">Recipes</h1>
-        <p className="mt-0.5 text-slate-500 text-sm tabular-nums">
+        <h1 className="text-2xl font-semibold tracking-tight text-slate-900">Recipes</h1>
+        <p className="mt-0.5 text-sm text-slate-500 tabular-nums">
           {all.length} {all.length === 1 ? "recipe" : "recipes"} · {cooks}{" "}
           {cooks === 1 ? "cook" : "cooks"}
         </p>
@@ -109,8 +109,8 @@ export const RecipesScreen = (): ReactElement => {
             <div className="mx-auto mb-5 grid size-14 place-items-center rounded-2xl bg-slate-100">
               <CookingPotIcon size={34} weight="duotone" className="text-slate-400" />
             </div>
-            <div className="font-semibold text-lg text-slate-900">No recipes yet</div>
-            <div className="mt-1 text-slate-500 text-sm leading-relaxed">
+            <div className="text-lg font-semibold text-slate-900">No recipes yet</div>
+            <div className="mt-1 text-sm leading-relaxed text-slate-500">
               Tap{" "}
               <span className="mx-0.5 inline-flex size-5 items-center justify-center rounded-full bg-slate-900 align-middle text-white">
                 <PlusIcon size={11} weight="bold" />
@@ -122,7 +122,7 @@ export const RecipesScreen = (): ReactElement => {
       ) : (
         <div className="flex-1 overflow-y-auto bg-white px-5">
           {visible.length === 0 ? (
-            <p className="pt-10 text-center text-slate-500 text-sm">
+            <p className="pt-10 text-center text-sm text-slate-500">
               No {filter === "all" ? "" : `${filter.toLowerCase()} `}recipes yet.
             </p>
           ) : (

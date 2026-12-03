@@ -30,7 +30,7 @@ export const HandoffScreen = (): React.ReactElement => (
           <GoogleG size={26} />
         </div>
       </div>
-      <div className="mt-7 font-medium text-[17px] text-slate-900">Opening Google…</div>
+      <div className="mt-7 text-[17px] font-medium text-slate-900">Opening Google…</div>
       <div className="mt-1.5 max-w-[260px] text-center text-[14px] text-slate-500">
         You'll come back here once you've signed in.
       </div>

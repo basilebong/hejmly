@@ -74,10 +74,10 @@ const Field = ({
   children: ReactNode;
 }): ReactElement => (
   <div>
-    <span className="font-semibold text-[11px] text-slate-500 uppercase tracking-wider">
+    <span className="text-[11px] font-semibold tracking-wider text-slate-500 uppercase">
       {label}
       {optional && (
-        <span className="font-normal text-slate-400 normal-case tracking-normal"> — optional</span>
+        <span className="font-normal tracking-normal text-slate-400 normal-case"> — optional</span>
       )}
     </span>
     <div className="mt-1.5">{children}</div>
@@ -109,7 +109,7 @@ const Stepper = ({
 
   return (
     <div>
-      <span className="font-semibold text-[11px] text-slate-500 uppercase tracking-wider">
+      <span className="text-[11px] font-semibold tracking-wider text-slate-500 uppercase">
         {label}
       </span>
       <div className="mt-1.5 flex min-h-12 items-center justify-between rounded-xl border border-slate-200 bg-white px-3 transition-colors focus-within:border-slate-900">
@@ -123,7 +123,7 @@ const Stepper = ({
             onChange={(e) => handleInput(e.currentTarget.value)}
             onBlur={() => setDraft(String(value))}
             style={{ width: `${Math.max(draft.length, 1)}ch` }}
-            className="bg-transparent font-medium text-base text-slate-900 tabular-nums outline-none"
+            className="bg-transparent text-base font-medium text-slate-900 tabular-nums outline-none"
           />
           {suffix !== undefined && <span className="text-[15px] text-slate-400">{suffix}</span>}
         </div>
@@ -273,9 +273,9 @@ export const RecipeForm = ({
 
   return (
     <main className="flex h-dvh flex-col overflow-hidden bg-slate-50">
-      <header className="flex h-12 shrink-0 items-center justify-between border-slate-100 border-b bg-white px-3 pt-[env(safe-area-inset-top)]">
+      <header className="flex h-12 shrink-0 items-center justify-between border-b border-slate-100 bg-white px-3 pt-[env(safe-area-inset-top)]">
         {cancelSlot}
-        <div className="font-semibold text-[15px] text-slate-900">{heading}</div>
+        <div className="text-[15px] font-semibold text-slate-900">{heading}</div>
         <div className="w-[52px] shrink-0" />
       </header>
 
@@ -306,7 +306,7 @@ export const RecipeForm = ({
                   onClick={() => setCategory(option)}
                   aria-pressed={category === option}
                   className={cn(
-                    "inline-flex min-h-11 items-center rounded-xl px-3.5 font-medium text-[13px] transition",
+                    "inline-flex min-h-11 items-center rounded-xl px-3.5 text-[13px] font-medium transition",
                     category === option
                       ? "bg-slate-900 text-white"
                       : "border border-slate-200 bg-white text-slate-600",
@@ -328,7 +328,7 @@ export const RecipeForm = ({
               value={description}
               onChange={(e) => setDescription(e.currentTarget.value)}
               placeholder="A glossy, almost-creamy tomato sauce."
-              className="min-h-12 w-full resize-none rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-base text-slate-700 outline-none transition-colors placeholder:text-slate-400 focus:border-slate-900"
+              className="min-h-12 w-full resize-none rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-base text-slate-700 transition-colors outline-none placeholder:text-slate-400 focus:border-slate-900"
             />
           </Field>
 
@@ -348,7 +348,7 @@ export const RecipeForm = ({
         </div>
 
         <div className="mt-6">
-          <h2 className="font-semibold text-[11px] text-slate-400 uppercase tracking-[0.12em]">
+          <h2 className="text-[11px] font-semibold tracking-[0.12em] text-slate-400 uppercase">
             Ingredients
           </h2>
           <div className="mt-2.5 space-y-2">
@@ -363,7 +363,7 @@ export const RecipeForm = ({
                   value={row.name}
                   onChange={(e) => setIngredient(index, { name: e.currentTarget.value })}
                   placeholder="Ingredient"
-                  className="min-h-11 min-w-0 flex-1 rounded-xl border border-slate-200 bg-white px-3.5 text-base text-slate-900 outline-none transition-colors placeholder:text-slate-400 focus:border-slate-900"
+                  className="min-h-11 min-w-0 flex-1 rounded-xl border border-slate-200 bg-white px-3.5 text-base text-slate-900 transition-colors outline-none placeholder:text-slate-400 focus:border-slate-900"
                 />
                 <input
                   type="text"
@@ -373,7 +373,7 @@ export const RecipeForm = ({
                   value={row.quantity}
                   onChange={(e) => setIngredient(index, { quantity: e.currentTarget.value })}
                   placeholder="Qty"
-                  className="min-h-11 w-[84px] rounded-xl border border-slate-200 bg-white px-3 text-base text-slate-900 tabular-nums outline-none transition-colors placeholder:text-slate-400 focus:border-slate-900"
+                  className="min-h-11 w-[84px] rounded-xl border border-slate-200 bg-white px-3 text-base text-slate-900 tabular-nums transition-colors outline-none placeholder:text-slate-400 focus:border-slate-900"
                 />
                 {ingredients.length > 1 && (
                   <RemoveButton
@@ -386,7 +386,7 @@ export const RecipeForm = ({
             <button
               type="button"
               onClick={() => setIngredients((prev) => [...prev, newIngredient()])}
-              className="flex min-h-11 w-full items-center justify-center gap-1.5 rounded-xl border border-slate-300 border-dashed font-medium text-[14px] text-slate-500 transition active:bg-slate-50"
+              className="flex min-h-11 w-full items-center justify-center gap-1.5 rounded-xl border border-dashed border-slate-300 text-[14px] font-medium text-slate-500 transition active:bg-slate-50"
             >
               <PlusIcon size={15} weight="bold" />
               Add ingredient
@@ -395,13 +395,13 @@ export const RecipeForm = ({
         </div>
 
         <div className="mt-6">
-          <h2 className="font-semibold text-[11px] text-slate-400 uppercase tracking-[0.12em]">
+          <h2 className="text-[11px] font-semibold tracking-[0.12em] text-slate-400 uppercase">
             Steps
           </h2>
           <div className="mt-2.5 space-y-4">
             {steps.map((row, index) => (
               <div key={row.id} className="flex gap-3">
-                <div className="mt-0.5 grid size-7 shrink-0 place-items-center rounded-full bg-slate-900 font-semibold text-[13px] text-white">
+                <div className="mt-0.5 grid size-7 shrink-0 place-items-center rounded-full bg-slate-900 text-[13px] font-semibold text-white">
                   {index + 1}
                 </div>
                 <div className="min-w-0 flex-1 space-y-2">
@@ -415,7 +415,7 @@ export const RecipeForm = ({
                       value={row.title}
                       onChange={(e) => setStep(index, { title: e.currentTarget.value })}
                       placeholder="Step title"
-                      className="min-h-11 min-w-0 flex-1 rounded-xl border border-slate-200 bg-white px-3.5 text-base text-slate-900 outline-none transition-colors placeholder:text-slate-400 focus:border-slate-900"
+                      className="min-h-11 min-w-0 flex-1 rounded-xl border border-slate-200 bg-white px-3.5 text-base text-slate-900 transition-colors outline-none placeholder:text-slate-400 focus:border-slate-900"
                     />
                     {steps.length > 1 && (
                       <RemoveButton
@@ -433,13 +433,13 @@ export const RecipeForm = ({
                     value={row.body}
                     onChange={(e) => setStep(index, { body: e.currentTarget.value })}
                     placeholder="What to do…"
-                    className="w-full resize-none rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-base text-slate-700 leading-relaxed outline-none transition-colors placeholder:text-slate-400 focus:border-slate-900"
+                    className="w-full resize-none rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-base leading-relaxed text-slate-700 transition-colors outline-none placeholder:text-slate-400 focus:border-slate-900"
                   />
                   <div className="flex flex-wrap items-center gap-2">
                     {row.timers.map((timer, timerIndex) => (
                       <span
                         key={timer.id}
-                        className="inline-flex h-11 items-center gap-1 rounded-full pr-1 pl-3 font-semibold text-[13px] text-white"
+                        className="inline-flex h-11 items-center gap-1 rounded-full pr-1 pl-3 text-[13px] font-semibold text-white"
                         style={{ background: ACCENT }}
                       >
                         <TimerIcon size={15} weight="fill" />
@@ -471,7 +471,7 @@ export const RecipeForm = ({
                     <button
                       type="button"
                       onClick={() => addTimer(index)}
-                      className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-slate-300 border-dashed px-4 font-medium text-[13px] text-slate-500 transition active:bg-slate-50"
+                      className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-dashed border-slate-300 px-4 text-[13px] font-medium text-slate-500 transition active:bg-slate-50"
                     >
                       <PlusIcon size={13} weight="bold" />
                       Add a time
@@ -483,7 +483,7 @@ export const RecipeForm = ({
             <button
               type="button"
               onClick={() => setSteps((prev) => [...prev, newStep()])}
-              className="flex min-h-11 w-full items-center justify-center gap-1.5 rounded-xl border border-slate-300 border-dashed font-medium text-[14px] text-slate-500 transition active:bg-slate-50"
+              className="flex min-h-11 w-full items-center justify-center gap-1.5 rounded-xl border border-dashed border-slate-300 text-[14px] font-medium text-slate-500 transition active:bg-slate-50"
             >
               <PlusIcon size={15} weight="bold" />
               Add step
@@ -500,12 +500,12 @@ export const RecipeForm = ({
 
       <TimerBar />
 
-      <div className="shrink-0 border-slate-100 border-t bg-white px-5 pt-2.5 pb-[max(env(safe-area-inset-bottom),0.75rem)]">
+      <div className="shrink-0 border-t border-slate-100 bg-white px-5 pt-2.5 pb-[max(env(safe-area-inset-bottom),0.75rem)]">
         <button
           type="button"
           disabled={pending}
           onClick={handleSave}
-          className="flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl bg-slate-900 font-semibold text-base text-white transition active:scale-[0.99] disabled:opacity-40"
+          className="flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl bg-slate-900 text-base font-semibold text-white transition active:scale-[0.99] disabled:opacity-40"
         >
           {pending ? "Saving…" : submitLabel}
         </button>

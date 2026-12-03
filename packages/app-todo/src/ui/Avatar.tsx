@@ -25,7 +25,7 @@ export const Avatar = ({
   return (
     <div
       {...a11y}
-      className="grid shrink-0 place-items-center rounded-full font-semibold text-[10px]"
+      className="grid shrink-0 place-items-center rounded-full text-[10px] font-semibold"
       style={{ width: size, height: size, background: palette.bg, color: palette.fg }}
     >
       <span aria-hidden="true">{author.initial}</span>

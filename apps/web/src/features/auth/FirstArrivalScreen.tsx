@@ -45,7 +45,7 @@ export const FirstArrivalScreen = (): React.ReactElement => {
               <div
                 key={member.initial}
                 className={cn(
-                  "grid size-12 place-items-center rounded-full bg-gradient-to-br font-semibold text-[14px] text-white ring-[3px] ring-slate-50",
+                  "grid size-12 place-items-center rounded-full bg-gradient-to-br text-[14px] font-semibold text-white ring-[3px] ring-slate-50",
                   member.gradient,
                 )}
               >
@@ -53,12 +53,12 @@ export const FirstArrivalScreen = (): React.ReactElement => {
               </div>
             ))}
           </div>
-          <h2 className="mt-5 font-semibold text-[22px] text-slate-900 leading-tight tracking-tight">
+          <h2 className="mt-5 text-[22px] leading-tight font-semibold tracking-tight text-slate-900">
             You're in.
             <br />
             The Lindberg house has {family.length} people.
           </h2>
-          <p className="mt-3 text-[15px] text-slate-500 leading-relaxed">
+          <p className="mt-3 text-[15px] leading-relaxed text-slate-500">
             {formatList(family.map((m) => m.name))} are already here. Whatever you add, everyone
             sees.
           </p>
@@ -68,7 +68,7 @@ export const FirstArrivalScreen = (): React.ReactElement => {
 
         <Button
           onClick={handleContinue}
-          className="min-h-12 w-full gap-2 rounded-2xl bg-slate-900 font-medium text-base text-white hover:bg-slate-900/95"
+          className="min-h-12 w-full gap-2 rounded-2xl bg-slate-900 text-base font-medium text-white hover:bg-slate-900/95"
         >
           Go to the list
           <ArrowRightIcon size={16} weight="bold" />

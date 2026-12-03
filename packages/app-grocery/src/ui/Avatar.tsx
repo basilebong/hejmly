@@ -17,7 +17,7 @@ export const Avatar = ({ author, size = 24 }: AvatarProps): ReactElement => {
       role="img"
       aria-label={`Added by ${author.name}`}
       title={author.name}
-      className="grid shrink-0 place-items-center rounded-full font-semibold text-[10px]"
+      className="grid shrink-0 place-items-center rounded-full text-[10px] font-semibold"
       style={{
         width: size,
         height: size,

@@ -8,6 +8,7 @@ Platform plumbing. Two subpath exports:
   audit log, Hono middleware. Server only.
 
 ## Local rules
+
 - App-specific code does NOT live here. Auth and audit are platform concerns;
   grocery state machines are not.
 - Anything added under `src/shared/` must compile and run in the browser. No
@@ -44,4 +45,3 @@ Platform plumbing. Two subpath exports:
     never read subscriptions themselves.
   - `PushMessage.url` must be a same-origin path; `tag` doubles as the RFC
     8030 `Topic`, so it is limited to `[A-Za-z0-9_-]{1,32}`.
-

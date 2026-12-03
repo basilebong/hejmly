@@ -50,11 +50,11 @@ export const FormDrawer = ({
           <DrawerTitle
             ref={titleRef}
             tabIndex={-1}
-            className="font-semibold text-lg text-slate-900 outline-none"
+            className="text-lg font-semibold text-slate-900 outline-none"
           >
             {title}
           </DrawerTitle>
-          <DrawerDescription className="mt-0.5 text-slate-600 text-sm">
+          <DrawerDescription className="mt-0.5 text-sm text-slate-600">
             {description}
           </DrawerDescription>
         </div>

@@ -29,7 +29,7 @@ const ENTRIES: readonly NavEntry[] = [
 
 export const BottomNav = ({ active }: { active: NavTab }): ReactElement => (
   <div className="shrink-0 bg-white pb-[env(safe-area-inset-bottom)]">
-    <nav className="flex h-20 items-stretch border-slate-100 border-t" aria-label="Primary">
+    <nav className="flex h-20 items-stretch border-t border-slate-100" aria-label="Primary">
       {ENTRIES.map(({ id, to, icon: Icon, label }) => {
         const on = id === active;
         return (
