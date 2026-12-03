@@ -57,7 +57,7 @@ const Property = ({
   children: ReactNode;
 }): ReactElement => (
   <div className="flex min-h-11 items-center gap-3">
-    <dt className="flex w-28 shrink-0 items-center gap-2 text-slate-600 text-sm">
+    <dt className="flex w-28 shrink-0 items-center gap-2 text-sm text-slate-600">
       {icon}
       {label}
     </dt>
@@ -93,11 +93,11 @@ export const TaskDetail = ({
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pb-4">
         <div className="-mr-2 flex items-center gap-2">
-          <span className="min-w-0 truncate font-semibold text-[11px] text-slate-600 uppercase tracking-[0.12em]">
+          <span className="min-w-0 truncate text-[11px] font-semibold tracking-[0.12em] text-slate-600 uppercase">
             {projectName}
           </span>
           {done && (
-            <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 font-medium text-emerald-800 text-xs">
+            <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-800">
               <CheckCircleIcon size={12} weight="fill" aria-hidden="true" />
               Done
             </span>
@@ -106,7 +106,7 @@ export const TaskDetail = ({
             type="button"
             onClick={onClose}
             aria-label="Close"
-            className="ml-auto grid size-11 shrink-0 place-items-center rounded-full text-slate-600 outline-none transition focus-visible:ring-2 focus-visible:ring-slate-900 active:bg-slate-100"
+            className="ml-auto grid size-11 shrink-0 place-items-center rounded-full text-slate-600 transition outline-none focus-visible:ring-2 focus-visible:ring-slate-900 active:bg-slate-100"
           >
             <XIcon size={18} weight="bold" />
           </button>
@@ -119,14 +119,14 @@ export const TaskDetail = ({
           children: task.title,
         })}
 
-        <dl className="mt-4 divide-y divide-slate-100 border-slate-100 border-y">
+        <dl className="mt-4 divide-y divide-slate-100 border-y border-slate-100">
           <Property icon={<CalendarBlankIcon size={16} aria-hidden="true" />} label="Due">
             {task.dueOn === null ? (
               <span className="text-slate-500">No due date</span>
             ) : (
               <>
                 <DueBadge dueOn={task.dueOn} today={today} done={done} />
-                <span className="text-slate-600 text-sm">{calendarDate(task.dueOn)}</span>
+                <span className="text-sm text-slate-600">{calendarDate(task.dueOn)}</span>
               </>
             )}
           </Property>
@@ -145,12 +145,12 @@ export const TaskDetail = ({
         <section className="mt-5" aria-labelledby={notesHeadingId}>
           <h3
             id={notesHeadingId}
-            className="font-semibold text-[11px] text-slate-600 uppercase tracking-[0.12em]"
+            className="text-[11px] font-semibold tracking-[0.12em] text-slate-600 uppercase"
           >
             Notes
           </h3>
           {hasNotes ? (
-            <p className="mt-2 select-text whitespace-pre-wrap break-words text-base text-slate-800 leading-relaxed">
+            <p className="mt-2 text-base leading-relaxed break-words whitespace-pre-wrap text-slate-800 select-text">
               {task.notes}
             </p>
           ) : (
@@ -164,7 +164,7 @@ export const TaskDetail = ({
           )}
         </section>
 
-        <p className="mt-6 text-slate-600 text-sm leading-relaxed">
+        <p className="mt-6 text-sm leading-relaxed text-slate-600">
           Added by {task.addedBy.name} · {shortDate(task.createdAt)}
           {status.kind === "done" && (
             <>
@@ -184,7 +184,7 @@ export const TaskDetail = ({
         </button>
       </div>
 
-      <div className="shrink-0 space-y-2.5 border-slate-100 border-t bg-white px-5 pt-3 pb-[max(env(safe-area-inset-bottom),1rem)]">
+      <div className="shrink-0 space-y-2.5 border-t border-slate-100 bg-white px-5 pt-3 pb-[max(env(safe-area-inset-bottom),1rem)]">
         <button
           type="button"
           onClick={() => onToggle(!done)}

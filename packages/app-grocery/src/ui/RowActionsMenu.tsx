@@ -31,7 +31,7 @@ export const RowActionsMenu = ({
     <DropdownMenu.Trigger asChild>
       <button
         type="button"
-        className="grid size-11 shrink-0 place-items-center rounded-full text-slate-400 outline-none transition active:bg-slate-100 data-[state=open]:bg-slate-100"
+        className="grid size-11 shrink-0 place-items-center rounded-full text-slate-400 transition outline-none active:bg-slate-100 data-[state=open]:bg-slate-100"
         aria-label={`Actions for ${itemName}`}
       >
         <DotsThreeVerticalIcon size={18} weight="bold" />

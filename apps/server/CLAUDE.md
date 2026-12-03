@@ -4,6 +4,7 @@ SINGLE runtime entry-point. Serves API + Better Auth + MCP + static React.
 Composition only — NO business logic.
 
 ## Hard rules
+
 - Better Auth handler mounted at `/api/auth/*` MUST come BEFORE any middleware
   that calls `auth.api.getSession`.
 - `requireSession` gates `/api/*` (browser sessions).

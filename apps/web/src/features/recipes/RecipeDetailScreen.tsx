@@ -77,12 +77,12 @@ const NotFound = (): ReactElement => (
     <div className="flex flex-1 flex-col items-center justify-center gap-4 px-8 text-center">
       <CookingPotIcon size={40} weight="duotone" className="text-slate-300" />
       <div>
-        <p className="font-medium text-base text-slate-900">Recipe not found</p>
-        <p className="mt-1 text-slate-500 text-sm">It may have been removed.</p>
+        <p className="text-base font-medium text-slate-900">Recipe not found</p>
+        <p className="mt-1 text-sm text-slate-500">It may have been removed.</p>
       </div>
       <Link
         to="/recipes"
-        className="flex min-h-11 items-center justify-center rounded-2xl bg-slate-900 px-6 font-medium text-base text-white transition active:scale-[0.98]"
+        className="flex min-h-11 items-center justify-center rounded-2xl bg-slate-900 px-6 text-base font-medium text-white transition active:scale-[0.98]"
       >
         Back to recipes
       </Link>
@@ -140,10 +140,10 @@ const AddToGroceryDrawer = ({
       }}
     >
       <DrawerContent className="rounded-t-3xl bg-white">
-        <DrawerTitle className="px-5 pt-2 font-semibold text-lg text-slate-900">
+        <DrawerTitle className="px-5 pt-2 text-lg font-semibold text-slate-900">
           Add to grocery
         </DrawerTitle>
-        <DrawerDescription className="px-5 pt-0.5 text-slate-500 text-sm">
+        <DrawerDescription className="px-5 pt-0.5 text-sm text-slate-500">
           Untick anything you already have at home.
         </DrawerDescription>
         <div className="flex max-h-[60dvh] flex-col overflow-y-auto px-5 pt-2">
@@ -160,12 +160,12 @@ const AddToGroceryDrawer = ({
             ))}
           </div>
         </div>
-        <div className="border-slate-100 border-t px-5 pt-3 pb-[max(env(safe-area-inset-bottom),1rem)]">
+        <div className="border-t border-slate-100 px-5 pt-3 pb-[max(env(safe-area-inset-bottom),1rem)]">
           <button
             type="button"
             disabled={chosen.length === 0 || add.isPending}
             onClick={() => add.mutate(chosen)}
-            className="flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl bg-slate-900 font-semibold text-base text-white transition active:scale-[0.99] disabled:opacity-40"
+            className="flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl bg-slate-900 text-base font-semibold text-white transition active:scale-[0.99] disabled:opacity-40"
           >
             <BasketIcon size={18} weight="bold" />
             {add.isPending
@@ -224,7 +224,7 @@ const CookView = ({
         >
           <XIcon size={18} weight="bold" />
         </button>
-        <div className="font-semibold text-[13px] text-slate-500 tabular-nums">
+        <div className="text-[13px] font-semibold text-slate-500 tabular-nums">
           Step {stepIndex + 1} of {total}
         </div>
         <div className="grid size-11 place-items-center text-slate-300" title="Screen stays on">
@@ -245,14 +245,14 @@ const CookView = ({
       <div className="flex-1 overflow-y-auto px-6">
         <div className="flex min-h-full flex-col justify-center py-6">
           {step.concurrent && (
-            <div className="mb-3 flex items-center gap-2 font-semibold text-[11px] text-slate-400 uppercase tracking-[0.14em]">
+            <div className="mb-3 flex items-center gap-2 text-[11px] font-semibold tracking-[0.14em] text-slate-400 uppercase">
               <ArrowsSplitIcon size={13} weight="bold" /> Meanwhile
             </div>
           )}
-          <h2 className="font-semibold text-[28px] text-slate-900 leading-[1.1] tracking-tight">
+          <h2 className="text-[28px] leading-[1.1] font-semibold tracking-tight text-slate-900">
             {step.title}
           </h2>
-          <p className="mt-3 text-pretty text-[18px] text-slate-600 leading-relaxed">{step.body}</p>
+          <p className="mt-3 text-[18px] leading-relaxed text-pretty text-slate-600">{step.body}</p>
           {step.uses.length > 0 && <StepUses uses={step.uses} />}
           {step.timers.length > 0 && (
             <div className="mt-7 flex flex-col gap-2.5">
@@ -281,14 +281,14 @@ const CookView = ({
           type="button"
           disabled={stepIndex === 0}
           onClick={() => onStep(stepIndex - 1)}
-          className="inline-flex h-12 items-center gap-1.5 rounded-2xl border border-slate-200 px-5 font-medium text-[15px] text-slate-600 transition active:bg-slate-50 disabled:opacity-40"
+          className="inline-flex h-12 items-center gap-1.5 rounded-2xl border border-slate-200 px-5 text-[15px] font-medium text-slate-600 transition active:bg-slate-50 disabled:opacity-40"
         >
           <ArrowLeftIcon size={16} weight="bold" /> Back
         </button>
         <button
           type="button"
           onClick={() => (isLast ? onExit() : onStep(stepIndex + 1))}
-          className="inline-flex h-12 flex-1 items-center justify-center gap-2 rounded-2xl bg-slate-900 font-semibold text-[15px] text-white transition active:scale-[0.99]"
+          className="inline-flex h-12 flex-1 items-center justify-center gap-2 rounded-2xl bg-slate-900 text-[15px] font-semibold text-white transition active:scale-[0.99]"
         >
           {isLast ? (
             "Finish"
@@ -323,7 +323,7 @@ const MethodView = ({
   onExport: () => void;
 }): ReactElement => (
   <Shell>
-    <div className="flex h-12 shrink-0 items-center justify-between border-slate-100 border-b bg-white px-3 pt-[env(safe-area-inset-top)]">
+    <div className="flex h-12 shrink-0 items-center justify-between border-b border-slate-100 bg-white px-3 pt-[env(safe-area-inset-top)]">
       <button
         type="button"
         onClick={onBack}
@@ -332,7 +332,7 @@ const MethodView = ({
       >
         <ArrowLeftIcon size={18} weight="bold" />
       </button>
-      <div className="truncate px-2 font-semibold text-[15px] text-slate-900">{recipe.title}</div>
+      <div className="truncate px-2 text-[15px] font-semibold text-slate-900">{recipe.title}</div>
       <button
         type="button"
         onClick={onExport}
@@ -343,7 +343,7 @@ const MethodView = ({
       </button>
     </div>
     <div className="flex-1 overflow-y-auto bg-white px-5 pt-4 pb-4">
-      <h2 className="font-semibold text-[11px] text-slate-400 uppercase tracking-[0.12em]">
+      <h2 className="text-[11px] font-semibold tracking-[0.12em] text-slate-400 uppercase">
         Instructions
       </h2>
       <div className="mt-1 divide-y divide-slate-100">
@@ -362,11 +362,11 @@ const MethodView = ({
         ))}
       </div>
     </div>
-    <div className="shrink-0 border-slate-100 border-t bg-white px-5 pt-2.5 pb-3">
+    <div className="shrink-0 border-t border-slate-100 bg-white px-5 pt-2.5 pb-3">
       <button
         type="button"
         onClick={onCook}
-        className="flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl font-semibold text-[15px] text-white transition active:scale-[0.99]"
+        className="flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl text-[15px] font-semibold text-white transition active:scale-[0.99]"
         style={{ background: ACCENT }}
       >
         <CookingPotIcon size={18} weight="fill" />
@@ -446,11 +446,11 @@ const ReadView = ({
           <Hero recipe={recipe} className="h-40 w-full rounded-2xl" />
         </div>
         <div className="px-5 pt-3">
-          <h1 className="font-semibold text-[22px] text-slate-900 leading-tight tracking-tight">
+          <h1 className="text-[22px] leading-tight font-semibold tracking-tight text-slate-900">
             {recipe.title}
           </h1>
           {recipe.description.length > 0 && (
-            <p className="mt-1.5 text-pretty text-[14px] text-slate-500 leading-relaxed">
+            <p className="mt-1.5 text-[14px] leading-relaxed text-pretty text-slate-500">
               {recipe.description}
             </p>
           )}
@@ -466,13 +466,13 @@ const ReadView = ({
 
         <div className="px-5 pt-5 pb-6">
           <div className="flex items-center justify-between">
-            <h2 className="font-semibold text-[11px] text-slate-400 uppercase tracking-[0.12em]">
+            <h2 className="text-[11px] font-semibold tracking-[0.12em] text-slate-400 uppercase">
               Ingredients · {recipe.ingredients.length}
             </h2>
             <button
               type="button"
               onClick={() => setDrawerOpen(true)}
-              className="inline-flex min-h-11 items-center gap-1.5 rounded-full bg-slate-900 pr-3 pl-2.5 font-medium text-[12px] text-white transition active:scale-95"
+              className="inline-flex min-h-11 items-center gap-1.5 rounded-full bg-slate-900 pr-3 pl-2.5 text-[12px] font-medium text-white transition active:scale-95"
             >
               <BasketIcon size={14} weight="bold" />
               Add to grocery
@@ -490,11 +490,11 @@ const ReadView = ({
         </div>
       </div>
 
-      <div className="shrink-0 border-slate-100 border-t bg-white px-5 pt-2.5 pb-3">
+      <div className="shrink-0 border-t border-slate-100 bg-white px-5 pt-2.5 pb-3">
         <button
           type="button"
           onClick={onStartCooking}
-          className="flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl font-semibold text-[15px] text-white transition active:scale-[0.99]"
+          className="flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl text-[15px] font-semibold text-white transition active:scale-[0.99]"
           style={{ background: ACCENT }}
         >
           <CookingPotIcon size={18} weight="fill" />
@@ -516,17 +516,17 @@ const ReadView = ({
           className="rounded-t-3xl bg-white"
           onOpenAutoFocus={(e) => e.preventDefault()}
         >
-          <DrawerTitle className="px-5 pt-2 font-semibold text-lg text-slate-900">
+          <DrawerTitle className="px-5 pt-2 text-lg font-semibold text-slate-900">
             Delete {recipe.title}?
           </DrawerTitle>
-          <DrawerDescription className="px-5 pt-1 text-slate-600 text-sm">
+          <DrawerDescription className="px-5 pt-1 text-sm text-slate-600">
             This can't be undone — the recipe will be gone for everyone in the household.
           </DrawerDescription>
           <div className="flex flex-col gap-2.5 px-5 pt-5 pb-[max(env(safe-area-inset-bottom),1rem)]">
             <button
               type="button"
               onClick={() => setConfirmDelete(false)}
-              className="flex min-h-12 w-full items-center justify-center rounded-2xl bg-slate-100 font-medium text-base text-slate-900 transition active:scale-[0.98]"
+              className="flex min-h-12 w-full items-center justify-center rounded-2xl bg-slate-100 text-base font-medium text-slate-900 transition active:scale-[0.98]"
             >
               Cancel
             </button>
@@ -534,7 +534,7 @@ const ReadView = ({
               type="button"
               disabled={remove.isPending}
               onClick={() => remove.mutate()}
-              className="flex min-h-12 w-full items-center justify-center rounded-2xl bg-rose-600 font-medium text-base text-white transition active:scale-[0.98] disabled:opacity-60"
+              className="flex min-h-12 w-full items-center justify-center rounded-2xl bg-rose-600 text-base font-medium text-white transition active:scale-[0.98] disabled:opacity-60"
             >
               {remove.isPending ? "Deleting…" : "Delete"}
             </button>
@@ -623,13 +623,13 @@ export const RecipeDetailScreen = ({ recipeId }: { recipeId: string }): ReactEle
         <div className="flex flex-1 flex-col items-center justify-center gap-4 px-8 text-center">
           <WarningCircleIcon size={40} weight="fill" className="text-slate-300" />
           <div>
-            <p className="font-medium text-base text-slate-900">Couldn't load this recipe</p>
-            <p className="mt-1 text-slate-500 text-sm">Check your connection and try again.</p>
+            <p className="text-base font-medium text-slate-900">Couldn't load this recipe</p>
+            <p className="mt-1 text-sm text-slate-500">Check your connection and try again.</p>
           </div>
           <button
             type="button"
             onClick={() => void recipe.refetch()}
-            className="flex min-h-11 items-center justify-center rounded-2xl bg-slate-900 px-6 font-medium text-base text-white transition active:scale-[0.98]"
+            className="flex min-h-11 items-center justify-center rounded-2xl bg-slate-900 px-6 text-base font-medium text-white transition active:scale-[0.98]"
           >
             Try again
           </button>

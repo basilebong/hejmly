@@ -60,11 +60,11 @@ export const ItemRow = ({
 
       <div className="flex min-w-0 flex-1 flex-col">
         <div className="flex items-center gap-2">
-          <span className={cn("truncate font-medium text-base leading-tight", nameClass)}>
+          <span className={cn("truncate text-base leading-tight font-medium", nameClass)}>
             {item.name}
           </span>
           {queued && (
-            <span className="inline-flex items-center gap-1 font-semibold text-[10px] text-slate-400 uppercase not-italic tracking-wider">
+            <span className="inline-flex items-center gap-1 text-[10px] font-semibold tracking-wider text-slate-400 uppercase not-italic">
               <span className="size-1.5 animate-pulse rounded-full bg-slate-400" />
               Saving
             </span>
@@ -73,7 +73,7 @@ export const ItemRow = ({
             <button
               type="button"
               onClick={onRetry}
-              className="inline-flex items-center gap-1 font-semibold text-[10px] text-rose-600 uppercase tracking-wider"
+              className="inline-flex items-center gap-1 text-[10px] font-semibold tracking-wider text-rose-600 uppercase"
             >
               <WarningCircleIcon size={11} weight="fill" />
               Retry

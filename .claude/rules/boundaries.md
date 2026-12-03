@@ -4,12 +4,12 @@
 
 Each `packages/app-*` exports four entry points:
 
-| Path        | Browser? | May import                                                       |
-|-------------|----------|------------------------------------------------------------------|
-| `./shared`  | yes      | `@hejmly/core/shared`, isomorphic libs (valibot, ts-pattern, ulid) |
-| `./server`  | no       | `./shared`, `@hejmly/core/server`, Drizzle, Hono, `bun:sqlite` |
-| `./tools`   | no       | `./shared`, `./server`, `@modelcontextprotocol/sdk`, Zod         |
-| `./ui`      | yes      | `./shared`, React, shadcn primitives, Phosphor, Vaul             |
+| Path       | Browser? | May import                                                         |
+| ---------- | -------- | ------------------------------------------------------------------ |
+| `./shared` | yes      | `@hejmly/core/shared`, isomorphic libs (valibot, ts-pattern, ulid) |
+| `./server` | no       | `./shared`, `@hejmly/core/server`, Drizzle, Hono, `bun:sqlite`     |
+| `./tools`  | no       | `./shared`, `./server`, `@modelcontextprotocol/sdk`, Zod           |
+| `./ui`     | yes      | `./shared`, React, shadcn primitives, Phosphor, Vaul               |
 
 `apps/web` may only import `/shared` and `/ui` from app packages. Importing
 `/server` or `/tools` from browser code is a build error.

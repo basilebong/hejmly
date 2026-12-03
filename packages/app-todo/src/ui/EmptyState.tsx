@@ -13,8 +13,8 @@ export const EmptyState = ({ icon: Glyph, title, action }: EmptyStateProps): Rea
       <div className="mx-auto mb-5 grid size-14 place-items-center rounded-2xl bg-slate-100">
         <Glyph size={34} weight="duotone" className="text-slate-400" />
       </div>
-      <div className="font-semibold text-lg text-slate-900">{title}</div>
-      <div className="mt-1 text-slate-500 text-sm leading-relaxed">
+      <div className="text-lg font-semibold text-slate-900">{title}</div>
+      <div className="mt-1 text-sm leading-relaxed text-slate-500">
         Tap{" "}
         <span className="mx-0.5 inline-flex size-5 items-center justify-center rounded-full bg-slate-900 align-middle text-white">
           <PlusIcon size={11} weight="bold" />

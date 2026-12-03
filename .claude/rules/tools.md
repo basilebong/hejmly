@@ -46,7 +46,7 @@ turns into the 401 response. It then re-reads the user's email and refuses with
 the JWT is verified locally, so it would otherwise outlive the member's removal.
 Every tool call records `{ userId, via: "mcp" }` in the audit log.
 
-The MCP audience is a registered *resource*, not a free-form audience list:
+The MCP audience is a registered _resource_, not a free-form audience list:
 `oauthProvider({ resources: [mcpResource], clientRegistrationDefaultResources:
 [mcpResource] })`. Per-client resource enforcement is on by default, so a token
 is bound to the one resource it was issued for. Do NOT reintroduce a

@@ -14,10 +14,10 @@ export const LoginScaffold = ({
   <div className="flex flex-1 flex-col px-6 pt-24 pb-10">
     <div className="flex max-w-[17rem] flex-col items-start">
       <Wordmark />
-      <h1 className="mt-10 text-balance font-semibold text-[30px] text-slate-900 leading-[1.12] tracking-[-0.02em]">
+      <h1 className="mt-10 text-[30px] leading-[1.12] font-semibold tracking-[-0.02em] text-balance text-slate-900">
         The family home screen.
       </h1>
-      <p className="mt-3.5 text-pretty text-[15px] text-slate-500 leading-relaxed">
+      <p className="mt-3.5 text-[15px] leading-relaxed text-pretty text-slate-500">
         One quiet place for the small things you share.
       </p>
     </div>
@@ -27,7 +27,7 @@ export const LoginScaffold = ({
     {children}
 
     {footnote ? (
-      <p className="mx-auto mt-5 max-w-[260px] text-center text-[12px] text-slate-400 leading-snug">
+      <p className="mx-auto mt-5 max-w-[260px] text-center text-[12px] leading-snug text-slate-400">
         Invite-only · By signing in you accept our{" "}
         <span className="text-slate-500 underline decoration-slate-300 underline-offset-2">
           house rules

@@ -9,7 +9,7 @@ export const FilterChip = ({ active, onClick, children }: FilterChipProps): Reac
     onClick={onClick}
     aria-pressed={active}
     className={cn(
-      "inline-flex min-h-11 shrink-0 items-center rounded-full px-3.5 font-medium text-[13px] transition",
+      "inline-flex min-h-11 shrink-0 items-center rounded-full px-3.5 text-[13px] font-medium transition",
       active ? "bg-slate-900 text-white" : "border border-slate-200 bg-white text-slate-600",
     )}
   >

@@ -53,12 +53,12 @@ export const TimerBar = (): ReactElement | null => {
               />
             )}
             <div className="relative min-w-0 flex-1">
-              <div className="truncate font-medium text-[13px]">{timer.label}</div>
+              <div className="truncate text-[13px] font-medium">{timer.label}</div>
               <div className="text-[11px] text-white/60 tabular-nums">
                 {display.done ? "Time’s up" : "counting down"}
               </div>
             </div>
-            <span className="relative font-semibold text-[17px] tabular-nums">{display.clock}</span>
+            <span className="relative text-[17px] font-semibold tabular-nums">{display.clock}</span>
             <button
               type="button"
               onClick={() => cancel(id)}

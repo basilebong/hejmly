@@ -34,14 +34,14 @@ export const RejectedScreen = (): React.ReactElement => {
               <LockKeyIcon size={16} weight="fill" className="text-amber-600" />
             </div>
             <div className="min-w-0 flex-1">
-              <div className="font-semibold text-[16px] text-slate-900">This isn't your home</div>
-              <p className="mt-1 text-[14px] text-slate-500 leading-relaxed">
+              <div className="text-[16px] font-semibold text-slate-900">This isn't your home</div>
+              <p className="mt-1 text-[14px] leading-relaxed text-slate-500">
                 <span className="font-medium text-slate-900">{email}</span> isn't on the household
                 list.
               </p>
             </div>
           </div>
-          <div className="mt-4 border-slate-100 border-t pt-4 text-[13px] text-slate-500 leading-relaxed">
+          <div className="mt-4 border-t border-slate-100 pt-4 text-[13px] leading-relaxed text-slate-500">
             Ask whoever set this up to add your email, then try again.
           </div>
         </div>
@@ -51,7 +51,7 @@ export const RejectedScreen = (): React.ReactElement => {
         <div className="space-y-2.5">
           <Button
             onClick={handleRetry}
-            className="min-h-12 w-full rounded-2xl bg-slate-900 font-medium text-base text-white hover:bg-slate-900/95"
+            className="min-h-12 w-full rounded-2xl bg-slate-900 text-base font-medium text-white hover:bg-slate-900/95"
           >
             Try a different account
           </Button>

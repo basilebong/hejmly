@@ -19,7 +19,7 @@ export const PhotoPlaceholder = ({
     {label.length > 0 && (
       <div className="flex flex-col items-center gap-1.5 text-slate-400">
         <ImageIcon size={26} weight="duotone" />
-        <span className="font-mono text-[10px] lowercase tracking-tight">{label}</span>
+        <span className="font-mono text-[10px] tracking-tight lowercase">{label}</span>
       </div>
     )}
   </div>

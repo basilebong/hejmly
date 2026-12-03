@@ -11,12 +11,12 @@ import { describe, test, expect, beforeEach } from "bun:test";
 
 ## Pyramid
 
-| Layer        | What                                                                | Where                              | Budget   |
-|--------------|---------------------------------------------------------------------|------------------------------------|----------|
-| Unit         | Pure functions (state machines, parsers, ID constructors)           | `packages/*/src/shared/**.test.ts` | < 2 s    |
-| Integration  | Hono + Better Auth + MCP against `:memory:` SQLite with migrations  | `packages/*/src/server/**.test.ts` | < 15 s   |
-| MCP tools    | Tool handlers via API-key auth                                      | `packages/*/src/tools/**.test.ts`  | < 5 s    |
-| E2E          | One happy path per app, against built Docker image                  | `apps/web/e2e/`                    | < 30 s/scenario |
+| Layer       | What                                                               | Where                              | Budget          |
+| ----------- | ------------------------------------------------------------------ | ---------------------------------- | --------------- |
+| Unit        | Pure functions (state machines, parsers, ID constructors)          | `packages/*/src/shared/**.test.ts` | < 2 s           |
+| Integration | Hono + Better Auth + MCP against `:memory:` SQLite with migrations | `packages/*/src/server/**.test.ts` | < 15 s          |
+| MCP tools   | Tool handlers via API-key auth                                     | `packages/*/src/tools/**.test.ts`  | < 5 s           |
+| E2E         | One happy path per app, against built Docker image                 | `apps/web/e2e/`                    | < 30 s/scenario |
 
 State-machine tests run once and cover both server and client behavior — same
 code runs in both.

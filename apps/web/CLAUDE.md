@@ -3,6 +3,7 @@
 React + Vite + TanStack + Tailwind v4 + PWA. Browser entry-point only.
 
 ## Hard rules
+
 - May only import `@hejmly/*/shared` and `@hejmly/*/ui`. Importing
   `/server` or `/tools` from any file under `src/` is a build error and
   a review block.
@@ -18,13 +19,14 @@ React + Vite + TanStack + Tailwind v4 + PWA. Browser entry-point only.
 - `cn()` from `@/lib/cn` for all conditional classNames.
 
 ## Where things live
-- `src/main.tsx`       — React entry + Toaster mount
-- `src/router.tsx`     — TanStack Router setup
-- `src/routes/`        — file-based routes
-- `src/components/`    — AppShell + app-wide layout (no Radix needed)
+
+- `src/main.tsx` — React entry + Toaster mount
+- `src/router.tsx` — TanStack Router setup
+- `src/routes/` — file-based routes
+- `src/components/` — AppShell + app-wide layout (no Radix needed)
 - `src/components/ui/` — shadcn primitives (own copies, edit freely)
 - `src/components/form/` — TanStack Form wrappers
 - `src/features/<app>/` — feature wiring (imports `@hejmly/app-<app>/{shared,ui}`)
-- `src/lib/`           — `cn`, `api`, `auth-client`
-- `src/styles.css`     — `@import "tailwindcss";`
-- `public/`            — PWA manifest, icons, apple-touch-icon
+- `src/lib/` — `cn`, `api`, `auth-client`
+- `src/styles.css` — `@import "tailwindcss";`
+- `public/` — PWA manifest, icons, apple-touch-icon

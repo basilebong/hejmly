@@ -22,7 +22,7 @@ export const ProjectActionsMenu = ({
         <button
           ref={trigger}
           type="button"
-          className="grid size-11 shrink-0 place-items-center rounded-full text-slate-600 outline-none transition active:bg-slate-100 data-[state=open]:bg-slate-100"
+          className="grid size-11 shrink-0 place-items-center rounded-full text-slate-600 transition outline-none active:bg-slate-100 data-[state=open]:bg-slate-100"
           aria-label={`Actions for ${projectName}`}
         >
           <DotsThreeIcon size={20} weight="bold" />

@@ -4,6 +4,7 @@ You are working in a pnpm-workspaces monorepo. Loaded every session.
 **If you violate any rule, STOP and ask.**
 
 ## Stack (locked)
+
 - Runtime: Bun (current stable; never `node`, never `npx` — use `bun`, `pnpm dlx`)
 - HTTP: Hono v4 (serves API + MCP + static React in ONE process)
 - Frontend: React 19 + Vite + TanStack (Router, Query, Form) + Tailwind v4
@@ -18,6 +19,7 @@ You are working in a pnpm-workspaces monorepo. Loaded every session.
 - License: Elastic License 2.0 — all NEW dependencies MUST be MIT/Apache-2.0/BSD/ISC
 
 ## Hard rules
+
 1. NEVER use `any`. Use `unknown` and narrow. No escape hatch — no
    suppression directive will be accepted (see rule 14).
 2. NEVER add a dependency without (a) justification in PR description,
@@ -72,8 +74,8 @@ You are working in a pnpm-workspaces monorepo. Loaded every session.
     - Safe-area insets in standalone PWA mode.
     - `min-h-dvh` not `min-h-screen`.
     - Inputs always have `inputmode`, `autocomplete`, `autocapitalize`.
-    See `.claude/rules/mobile.md` for the full checklist (pre-merge gate).
-    See `.claude/rules/ui.md` for shadcn/ui + Vaul usage patterns.
+      See `.claude/rules/mobile.md` for the full checklist (pre-merge gate).
+      See `.claude/rules/ui.md` for shadcn/ui + Vaul usage patterns.
 
 13. USE RADIX PRIMITIVES — DO NOT WRITE INTERACTIVE COMPONENTS FROM SCRATCH.
     Any component that needs focus management, keyboard navigation, ARIA
@@ -85,12 +87,12 @@ You are working in a pnpm-workspaces monorepo. Loaded every session.
     card, alert dialog, scroll area, collapsible, toolbar.
     Order of preference:
     (a) `bunx shadcn@latest add <component>` — wraps Radix, integrates
-        with our Tailwind config. Almost always the right answer.
+    with our Tailwind config. Almost always the right answer.
     (b) Install `@radix-ui/react-<primitive>` and write a thin styled
-        wrapper in `apps/web/src/components/ui/` — only if shadcn doesn't
-        ship the component.
+    wrapper in `apps/web/src/components/ui/` — only if shadcn doesn't
+    ship the component.
     (c) Vaul for drawers/sheets (wraps Radix Dialog internally) — already
-        in our stack.
+    in our stack.
     Exceptions: Sonner (toasts, own implementation), Framer Motion
     (animations, no a11y surface), pure layout components (no
     interactive state).
@@ -101,28 +103,30 @@ You are working in a pnpm-workspaces monorepo. Loaded every session.
     that's invisible in code review.
 
 ## Commands
-- Dev (host):      `bun run dev`             (server + Vite, hot reload)
-- Dev (Docker):    `docker compose --profile dev up`  (bind-mounted hot reload)
-- Test:            `bun test`
-- Types:           `bun run typecheck`
-- Lint + format:   `bun run check`           (Biome)
-- Auth schema:     `bun run auth:generate`   then commit
-- DB migrations:   `bun run db:generate`     then commit `/drizzle`
-- UI components:   `bunx shadcn@latest add <name>`  in `apps/web`
-- Prod image:      `docker build -t hejmly .`
-- Prod run:        `docker run -v ./data:/data -p 3000:3000 hejmly`
+
+- Dev (host): `bun run dev` (server + Vite, hot reload)
+- Dev (Docker): `docker compose --profile dev up` (bind-mounted hot reload)
+- Test: `bun test`
+- Types: `bun run typecheck`
+- Lint + format: `bun run check` (Biome)
+- Auth schema: `bun run auth:generate` then commit
+- DB migrations: `bun run db:generate` then commit `/drizzle`
+- UI components: `bunx shadcn@latest add <name>` in `apps/web`
+- Prod image: `docker build -t hejmly .`
+- Prod run: `docker run -v ./data:/data -p 3000:3000 hejmly`
 
 ## Where things live
-- `packages/core/src/shared`   → branded IDs, Result, isomorphic helpers
-- `packages/core/src/server`   → Better Auth, db, MCP plumbing, middleware
-- `packages/app-*/src/shared`  → state machines, types, Valibot, errors
-- `packages/app-*/src/server`  → Drizzle schema, Hono routes, services
-- `packages/app-*/src/tools`   → MCP tool definitions
-- `packages/app-*/src/ui`      → React feature components (re-usable)
-- `apps/server`                → SINGLE runtime entry — composition only
+
+- `packages/core/src/shared` → branded IDs, Result, isomorphic helpers
+- `packages/core/src/server` → Better Auth, db, MCP plumbing, middleware
+- `packages/app-*/src/shared` → state machines, types, Valibot, errors
+- `packages/app-*/src/server` → Drizzle schema, Hono routes, services
+- `packages/app-*/src/tools` → MCP tool definitions
+- `packages/app-*/src/ui` → React feature components (re-usable)
+- `apps/server` → SINGLE runtime entry — composition only
 - `apps/web/src/components/ui` → shadcn copy-paste primitives
-- `apps/web/src/components`    → AppShell, layout, app-wide components
-- `apps/web/src/features`      → feature wiring (imports `app-*/ui` + `app-*/shared`)
+- `apps/web/src/components` → AppShell, layout, app-wide components
+- `apps/web/src/features` → feature wiring (imports `app-*/ui` + `app-*/shared`)
 
 14. NEVER suppress a lint, type, or AST rule. No `// biome-ignore`,
     `// eslint-disable*`, `// @ts-ignore`, `// @ts-expect-error`,
@@ -139,10 +143,10 @@ You are working in a pnpm-workspaces monorepo. Loaded every session.
 15. NEVER write comments by default. Code explains itself through naming and
     structure. Two and only two reasons to add a comment:
     (a) The code is confusing without it — a non-obvious invariant, a subtle
-        correctness constraint, an algorithm whose intent isn't readable from
-        the implementation.
+    correctness constraint, an algorithm whose intent isn't readable from
+    the implementation.
     (b) It's a workaround for an external bug or platform quirk — link the
-        issue / CVE / docs that justify it.
+    issue / CVE / docs that justify it.
     Banned: WHAT-the-code-does comments, task/PR context, restating types,
     commented-out code (delete it; git remembers), section dividers, and
     speculative TODOs. The `// TODO(basile): tighten this <reason>` escape
@@ -170,10 +174,11 @@ You are working in a pnpm-workspaces monorepo. Loaded every session.
     - If the right way is large, unclear, or has real trade-offs, STOP and
       ask (rule 10d) — lay out the correct approach and its cost. Never
       silently take the cheap path to look finished.
-    Laziness is a failure mode, like sycophancy (rule 11). Cost = tech debt
-    and shipped bugs.
+      Laziness is a failure mode, like sycophancy (rule 11). Cost = tech debt
+      and shipped bugs.
 
 ## See also
+
 - `.claude/rules/types.md`
 - `.claude/rules/testing.md`
 - `.claude/rules/boundaries.md`

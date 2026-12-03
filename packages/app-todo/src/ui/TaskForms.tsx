@@ -30,7 +30,7 @@ type TaskFormProps<T> = {
 
 const labelClass = "font-medium text-slate-600 text-xs uppercase tracking-wider";
 const optionalHint = (
-  <span className="font-normal text-slate-500 normal-case tracking-normal"> — optional</span>
+  <span className="font-normal tracking-normal text-slate-500 normal-case"> — optional</span>
 );
 const fieldClass =
   "mt-1.5 block w-full resize-none rounded-xl border-[1.5px] border-slate-500 bg-white px-4 py-2.5 text-base outline-none transition-colors placeholder:text-slate-500 focus:border-slate-900 focus:ring-1 focus:ring-slate-900";
@@ -105,7 +105,7 @@ const TaskForm = <T,>({
               aria-describedby={error === null ? undefined : ids.error}
               className={cn(
                 fieldClass,
-                "max-h-40 min-h-12 font-medium text-slate-900 leading-snug [field-sizing:content] placeholder:font-normal",
+                "[field-sizing:content] max-h-40 min-h-12 leading-snug font-medium text-slate-900 placeholder:font-normal",
               )}
             />
           </div>
@@ -150,7 +150,7 @@ const TaskForm = <T,>({
               value={draft.notes}
               onChange={(e) => set("notes", e.currentTarget.value)}
               placeholder="Six plants, the cherry kind"
-              className={cn(fieldClass, "min-h-24 text-slate-800 leading-relaxed")}
+              className={cn(fieldClass, "min-h-24 leading-relaxed text-slate-800")}
             />
           </div>
 
@@ -158,7 +158,7 @@ const TaskForm = <T,>({
             <div
               id={ids.error}
               role="alert"
-              className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-rose-700 text-sm"
+              className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700"
             >
               {error}
             </div>
@@ -166,10 +166,10 @@ const TaskForm = <T,>({
         </div>
       </div>
 
-      <div className="shrink-0 space-y-2.5 border-slate-100 border-t bg-white px-5 pt-3 pb-[max(env(safe-area-inset-bottom),1rem)]">
+      <div className="shrink-0 space-y-2.5 border-t border-slate-100 bg-white px-5 pt-3 pb-[max(env(safe-area-inset-bottom),1rem)]">
         <button
           type="submit"
-          className="flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl bg-slate-900 font-medium text-base text-white transition active:scale-[0.98]"
+          className="flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl bg-slate-900 text-base font-medium text-white transition active:scale-[0.98]"
         >
           {submitLabel}
         </button>

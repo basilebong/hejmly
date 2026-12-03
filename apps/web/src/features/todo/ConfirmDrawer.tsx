@@ -41,10 +41,10 @@ export const ConfirmDrawer = ({
           onClosed();
         }}
       >
-        <DrawerTitle className="px-5 pt-2 font-semibold text-lg text-slate-900">
+        <DrawerTitle className="px-5 pt-2 text-lg font-semibold text-slate-900">
           {title}
         </DrawerTitle>
-        <DrawerDescription className="px-5 pt-1 text-slate-600 text-sm">
+        <DrawerDescription className="px-5 pt-1 text-sm text-slate-600">
           {description}
         </DrawerDescription>
         <div className="flex flex-col gap-2.5 px-5 pt-5 pb-[max(env(safe-area-inset-bottom),1rem)]">
@@ -52,14 +52,14 @@ export const ConfirmDrawer = ({
             ref={cancelRef}
             type="button"
             onClick={onClose}
-            className="flex min-h-12 w-full items-center justify-center rounded-2xl bg-slate-100 font-medium text-base text-slate-900 transition active:scale-[0.98]"
+            className="flex min-h-12 w-full items-center justify-center rounded-2xl bg-slate-100 text-base font-medium text-slate-900 transition active:scale-[0.98]"
           >
             Cancel
           </button>
           <button
             type="button"
             onClick={onConfirm}
-            className="flex min-h-12 w-full items-center justify-center rounded-2xl bg-rose-600 font-medium text-base text-white transition active:scale-[0.98]"
+            className="flex min-h-12 w-full items-center justify-center rounded-2xl bg-rose-600 text-base font-medium text-white transition active:scale-[0.98]"
           >
             {confirmLabel}
           </button>

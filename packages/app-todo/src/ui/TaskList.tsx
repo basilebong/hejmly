@@ -42,7 +42,7 @@ export const TaskList = ({
   return (
     <div className="flex-1 overflow-y-auto bg-white pb-24">
       {open.length === 0 ? (
-        <p className="px-5 pt-6 pb-2 text-center text-slate-500 text-sm">
+        <p className="px-5 pt-6 pb-2 text-center text-sm text-slate-500">
           Everything here is done.
         </p>
       ) : (
@@ -52,7 +52,7 @@ export const TaskList = ({
       )}
       {done.length > 0 && (
         <>
-          <h2 className="bg-white px-5 pt-5 pb-2 font-semibold text-[11px] text-slate-600 uppercase tracking-[0.12em]">
+          <h2 className="bg-white px-5 pt-5 pb-2 text-[11px] font-semibold tracking-[0.12em] text-slate-600 uppercase">
             {`Done · ${done.length}`}
           </h2>
           <ul aria-label="Done tasks" className="divide-y divide-slate-100">

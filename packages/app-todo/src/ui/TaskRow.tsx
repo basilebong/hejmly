@@ -32,7 +32,7 @@ const AssigneeChip = ({
 }): ReactElement => (
   <span
     className={cn(
-      "inline-flex items-center gap-1.5 rounded-full py-0.5 pr-2 pl-0.5 font-medium text-xs",
+      "inline-flex items-center gap-1.5 rounded-full py-0.5 pr-2 pl-0.5 text-xs font-medium",
       done ? "text-slate-500" : "text-slate-700",
     )}
   >
@@ -62,7 +62,7 @@ export const TaskRow = ({
     <>
       <span
         className={cn(
-          "block text-pretty break-words font-medium text-base leading-snug",
+          "block text-base leading-snug font-medium text-pretty break-words",
           done
             ? "text-slate-500 line-through decoration-slate-400"
             : queued
@@ -75,7 +75,7 @@ export const TaskRow = ({
       {showNotes && (
         <span
           aria-hidden="true"
-          className="mt-0.5 line-clamp-2 break-words text-slate-500 text-sm leading-snug"
+          className="mt-0.5 line-clamp-2 text-sm leading-snug break-words text-slate-500"
         >
           {task.notes}
         </span>
@@ -96,7 +96,7 @@ export const TaskRow = ({
       <div className="pt-0.5">
         {local ? (
           <span className="flex size-6 items-center justify-center">
-            <span className="size-6 rounded-full border-[1.5px] border-slate-400 border-dashed" />
+            <span className="size-6 rounded-full border-[1.5px] border-dashed border-slate-400" />
           </span>
         ) : (
           <Checkbox.Root
@@ -119,7 +119,7 @@ export const TaskRow = ({
           {body}
           <span className="mt-1.5 flex items-center gap-3">
             {queued && (
-              <span className="inline-flex items-center gap-1 font-semibold text-slate-500 text-xs uppercase tracking-wider">
+              <span className="inline-flex items-center gap-1 text-xs font-semibold tracking-wider text-slate-500 uppercase">
                 <ArrowsClockwiseIcon size={12} className="animate-spin" />
                 Saving
               </span>
@@ -129,7 +129,7 @@ export const TaskRow = ({
                 <button
                   type="button"
                   onClick={onRetry}
-                  className="-my-3 inline-flex min-h-11 items-center gap-1 font-semibold text-rose-700 text-xs uppercase tracking-wider"
+                  className="-my-3 inline-flex min-h-11 items-center gap-1 text-xs font-semibold tracking-wider text-rose-700 uppercase"
                 >
                   <WarningCircleIcon size={13} weight="fill" />
                   Not saved · Retry

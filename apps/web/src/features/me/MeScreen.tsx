@@ -140,7 +140,7 @@ export const MeScreen = (): ReactElement => {
           onRetry={() => void assistants.refetch()}
         />
       </div>
-      <div className="shrink-0 border-slate-100 border-t bg-slate-50 px-5 pt-2 pb-[max(env(safe-area-inset-bottom),1rem)]">
+      <div className="shrink-0 border-t border-slate-100 bg-slate-50 px-5 pt-2 pb-[max(env(safe-area-inset-bottom),1rem)]">
         <SignOutButton loading={signingOut} onClick={() => void handleSignOut()} />
       </div>
       <BottomNav active="apps" />

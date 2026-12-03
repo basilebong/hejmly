@@ -91,14 +91,14 @@ const Problem = ({
     <div className="flex flex-1 flex-col items-center justify-center gap-4 px-8 text-center">
       <WarningCircleIcon size={40} weight="fill" className="text-slate-300" />
       <div>
-        <p className="font-medium text-base text-slate-900">{title}</p>
-        <p className="mt-1 text-slate-500 text-sm">{hint}</p>
+        <p className="text-base font-medium text-slate-900">{title}</p>
+        <p className="mt-1 text-sm text-slate-500">{hint}</p>
       </div>
       {onRetry !== null && (
         <button
           type="button"
           onClick={onRetry}
-          className="flex min-h-11 items-center justify-center rounded-2xl bg-slate-900 px-6 font-medium text-base text-white transition active:scale-[0.98]"
+          className="flex min-h-11 items-center justify-center rounded-2xl bg-slate-900 px-6 text-base font-medium text-white transition active:scale-[0.98]"
         >
           Try again
         </button>

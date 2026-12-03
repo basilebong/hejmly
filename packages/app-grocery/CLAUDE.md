@@ -38,4 +38,3 @@ Owns the grocery list feature end-to-end. Exports FOUR subpaths:
 - bunqueue's embedded mode allows ONE `dataPath` per process. The
   announcer and the cleanup scheduler must be given the same path
   (`apps/server` passes `jobsDataPath`); a second path throws at startup.
-

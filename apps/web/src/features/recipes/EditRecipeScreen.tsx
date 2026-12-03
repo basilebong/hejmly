@@ -34,13 +34,13 @@ const Notice = ({
 }): ReactElement => (
   <main className="flex h-dvh flex-col items-center justify-center gap-4 bg-white px-8 text-center">
     <div>
-      <p className="font-medium text-base text-slate-900">{title}</p>
-      <p className="mt-1 text-slate-500 text-sm">{body}</p>
+      <p className="text-base font-medium text-slate-900">{title}</p>
+      <p className="mt-1 text-sm text-slate-500">{body}</p>
     </div>
     <Link
       to="/recipes/$recipeId"
       params={{ recipeId }}
-      className="flex min-h-11 items-center justify-center rounded-2xl bg-slate-900 px-6 font-medium text-base text-white transition active:scale-[0.98]"
+      className="flex min-h-11 items-center justify-center rounded-2xl bg-slate-900 px-6 text-base font-medium text-white transition active:scale-[0.98]"
     >
       Back to recipe
     </Link>
@@ -82,8 +82,8 @@ export const EditRecipeScreen = ({ recipeId }: { recipeId: string }): ReactEleme
   if (recipe.isPending) {
     return (
       <main className="flex h-dvh flex-col overflow-hidden bg-white">
-        <div className="flex h-12 shrink-0 items-center border-slate-100 border-b px-3 pt-[env(safe-area-inset-top)]">
-          <div className="font-semibold text-[15px] text-slate-900">Edit recipe</div>
+        <div className="flex h-12 shrink-0 items-center border-b border-slate-100 px-3 pt-[env(safe-area-inset-top)]">
+          <div className="text-[15px] font-semibold text-slate-900">Edit recipe</div>
         </div>
         <div className="flex-1 space-y-3 px-5 pt-4">
           <div className="h-40 w-full animate-pulse rounded-2xl bg-slate-100" />
@@ -114,7 +114,7 @@ export const EditRecipeScreen = ({ recipeId }: { recipeId: string }): ReactEleme
         <Link
           to="/recipes/$recipeId"
           params={{ recipeId }}
-          className="px-2 font-medium text-[15px] text-slate-500 active:text-slate-700"
+          className="px-2 text-[15px] font-medium text-slate-500 active:text-slate-700"
         >
           Cancel
         </Link>

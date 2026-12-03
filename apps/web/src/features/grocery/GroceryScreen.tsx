@@ -327,13 +327,13 @@ export const GroceryScreen = (): ReactElement => {
         <div className="flex flex-1 flex-col items-center justify-center gap-4 px-8 text-center">
           <WarningCircleIcon size={40} weight="fill" className="text-slate-300" />
           <div>
-            <p className="font-medium text-base text-slate-900">Couldn't load your list</p>
-            <p className="mt-1 text-slate-500 text-sm">Check your connection and try again.</p>
+            <p className="text-base font-medium text-slate-900">Couldn't load your list</p>
+            <p className="mt-1 text-sm text-slate-500">Check your connection and try again.</p>
           </div>
           <button
             type="button"
             onClick={() => void items.refetch()}
-            className="flex min-h-11 items-center justify-center rounded-2xl bg-slate-900 px-6 font-medium text-base text-white transition active:scale-[0.98]"
+            className="flex min-h-11 items-center justify-center rounded-2xl bg-slate-900 px-6 text-base font-medium text-white transition active:scale-[0.98]"
           >
             Try again
           </button>
@@ -426,24 +426,24 @@ export const GroceryScreen = (): ReactElement => {
           className="rounded-t-3xl bg-white"
           onOpenAutoFocus={(e) => e.preventDefault()}
         >
-          <DrawerTitle className="px-5 pt-2 font-semibold text-lg text-slate-900">
+          <DrawerTitle className="px-5 pt-2 text-lg font-semibold text-slate-900">
             Remove {removingItem?.name ?? "item"}?
           </DrawerTitle>
-          <DrawerDescription className="px-5 pt-1 text-slate-600 text-sm">
+          <DrawerDescription className="px-5 pt-1 text-sm text-slate-600">
             This can't be undone — the item will be gone for everyone in the household.
           </DrawerDescription>
           <div className="flex flex-col gap-2.5 px-5 pt-5 pb-[max(env(safe-area-inset-bottom),1rem)]">
             <button
               type="button"
               onClick={() => setDrawer(DRAWER_NONE)}
-              className="flex min-h-12 w-full items-center justify-center rounded-2xl bg-slate-100 font-medium text-base text-slate-900 transition active:scale-[0.98]"
+              className="flex min-h-12 w-full items-center justify-center rounded-2xl bg-slate-100 text-base font-medium text-slate-900 transition active:scale-[0.98]"
             >
               Cancel
             </button>
             <button
               type="button"
               onClick={() => removingItem !== null && handleConfirmRemove(removingItem.id)}
-              className="flex min-h-12 w-full items-center justify-center rounded-2xl bg-rose-600 font-medium text-base text-white transition active:scale-[0.98]"
+              className="flex min-h-12 w-full items-center justify-center rounded-2xl bg-rose-600 text-base font-medium text-white transition active:scale-[0.98]"
             >
               Remove
             </button>

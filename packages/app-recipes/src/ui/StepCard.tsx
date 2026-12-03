@@ -26,19 +26,19 @@ export const StepCard = ({
   onCancel,
 }: StepCardProps): ReactElement => (
   <div className="flex gap-3.5 py-4">
-    <div className="mt-0.5 grid size-7 shrink-0 place-items-center rounded-full bg-slate-900 font-semibold text-[13px] text-white tabular-nums">
+    <div className="mt-0.5 grid size-7 shrink-0 place-items-center rounded-full bg-slate-900 text-[13px] font-semibold text-white tabular-nums">
       {index + 1}
     </div>
     <div className="min-w-0 flex-1">
       <div className="flex flex-wrap items-center gap-2">
-        <h3 className="font-semibold text-[15px] text-slate-900 leading-tight">{step.title}</h3>
+        <h3 className="text-[15px] leading-tight font-semibold text-slate-900">{step.title}</h3>
         {step.concurrent && (
-          <span className="inline-flex items-center gap-1 font-semibold text-[10px] text-slate-400 uppercase tracking-wider">
+          <span className="inline-flex items-center gap-1 text-[10px] font-semibold tracking-wider text-slate-400 uppercase">
             <ArrowsSplitIcon size={11} weight="bold" /> meanwhile
           </span>
         )}
       </div>
-      <p className="mt-1 text-pretty text-[14px] text-slate-600 leading-relaxed">{step.body}</p>
+      <p className="mt-1 text-[14px] leading-relaxed text-pretty text-slate-600">{step.body}</p>
       {showIngredients && step.uses.length > 0 && <StepIngredients items={step.uses} />}
       {step.timers.length > 0 && (
         <div className="mt-3 flex flex-wrap gap-2">

@@ -22,12 +22,12 @@ jobs:
 
     steps:
       - name: Harden runner
-        uses: step-security/harden-runner@ab7a9404c0f3da075243ca237b5fac12c98deaa5  # v2.19.3
+        uses: step-security/harden-runner@ab7a9404c0f3da075243ca237b5fac12c98deaa5 # v2.19.3
         with:
           egress-policy: audit
 
       - name: Checkout
-        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd  # v6.0.2
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
           persist-credentials: false
 
@@ -38,7 +38,7 @@ jobs:
 
       - name: Dependency review (PR only — fails on new vulnerable or disallowed-license deps)
         if: github.event_name == 'pull_request'
-        uses: actions/dependency-review-action@a1d282b36b6f3519aa1f3fc636f609c47dddb294  # v5.0.0
+        uses: actions/dependency-review-action@a1d282b36b6f3519aa1f3fc636f609c47dddb294 # v5.0.0
         with:
           fail-on-severity: moderate
           comment-summary-in-pr: on-failure
@@ -66,4 +66,4 @@ jobs:
           #   (Mathias Bynens) but ship Unicode data tables, so GitHub's scanner reports
           #   "LicenseRef-scancode-unicode AND MIT". The Unicode license is permissive (BSD-style). Pulled by
           #   workbox-build's Babel (preset-env) toolchain at build time; verified MIT in node_modules.
-          allow-dependencies-licenses: 'pkg:npm/rou3, pkg:npm/json-schema-typed, pkg:npm/unicode-property-aliases-ecmascript, pkg:npm/unicode-match-property-value-ecmascript'
+          allow-dependencies-licenses: "pkg:npm/rou3, pkg:npm/json-schema-typed, pkg:npm/unicode-property-aliases-ecmascript, pkg:npm/unicode-match-property-value-ecmascript"

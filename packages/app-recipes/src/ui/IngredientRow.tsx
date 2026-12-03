@@ -10,13 +10,13 @@ export const IngredientRow = ({
   leader = false,
 }: IngredientRowProps): ReactElement => (
   <div className="flex items-center gap-3 py-2.5">
-    <span className="shrink-0 text-[15px] text-slate-800 leading-tight">{name}</span>
+    <span className="shrink-0 text-[15px] leading-tight text-slate-800">{name}</span>
     {leader ? (
-      <span className="mx-1 flex-1 translate-y-1 border-slate-300 border-b border-dotted" />
+      <span className="mx-1 flex-1 translate-y-1 border-b border-dotted border-slate-300" />
     ) : (
       <span className="min-w-0 flex-1" />
     )}
-    <span className="shrink-0 text-right font-medium text-[14px] text-slate-500 tabular-nums">
+    <span className="shrink-0 text-right text-[14px] font-medium text-slate-500 tabular-nums">
       {quantity}
     </span>
   </div>
@@ -54,14 +54,14 @@ export const IngredientToggle = ({
     >
       {checked && <CheckIcon size={12} weight="bold" className="text-white" />}
     </span>
-    <span className="shrink-0 text-[15px] text-slate-800 leading-tight">{name}</span>
+    <span className="shrink-0 text-[15px] leading-tight text-slate-800">{name}</span>
     <span className="min-w-0 flex-1" />
     {haveAtHome && (
-      <span className="rounded bg-emerald-50 px-1.5 py-0.5 font-semibold text-[10px] text-emerald-700 uppercase tracking-wider">
+      <span className="rounded bg-emerald-50 px-1.5 py-0.5 text-[10px] font-semibold tracking-wider text-emerald-700 uppercase">
         Have it
       </span>
     )}
-    <span className="shrink-0 text-right font-medium text-[14px] text-slate-500 tabular-nums">
+    <span className="shrink-0 text-right text-[14px] font-medium text-slate-500 tabular-nums">
       {quantity}
     </span>
   </button>

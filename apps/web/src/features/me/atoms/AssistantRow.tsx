@@ -17,13 +17,13 @@ export const AssistantRow = ({
       <PlugsConnectedIcon size={18} className="text-slate-500" />
     </div>
     <div className="min-w-0 flex-1">
-      <div className="truncate font-medium text-[15px] text-slate-900">{name}</div>
+      <div className="truncate text-[15px] font-medium text-slate-900">{name}</div>
       <div className="mt-0.5 truncate text-[12px] text-slate-500">{connectedLabel}</div>
     </div>
     <button
       type="button"
       onClick={onRevoke}
-      className="flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-full border border-slate-200 px-3 font-medium text-[12px] text-slate-600 transition active:bg-slate-50"
+      className="flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-full border border-slate-200 px-3 text-[12px] font-medium text-slate-600 transition active:bg-slate-50"
     >
       Revoke
     </button>

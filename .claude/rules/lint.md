@@ -34,8 +34,12 @@ and the `pre-commit` hook. `tsc -b` also runs at pre-commit.
   is wasted effort.
 - `noExplicitAny: error`, `noNonNullAssertion: error`, `useImportType: error`,
   `useExportType: error`, `noUnusedImports: error`, `noUnusedVariables: error`.
-- `useSortedClasses` (Tailwind class ordering) recognises `cn`, `clsx`, `cva`,
-  `tw`.
+- `nursery/useTailwindSortedClasses` (Tailwind class ordering; Biome 2.6 renamed
+  it from `useSortedClasses`). Which call sites it reads is configured globally
+  under `tailwind`: `mergeFunctions` = `cn`, `clsx`, `tw`; `variantFunctions` =
+  `cva`.
+- Biome 2.6 also formats Markdown and YAML, so `.md` / `.yml` / `.yaml` files are
+  part of `pnpm check`.
 - `css.parser.tailwindDirectives = true`. Biome 2 lints CSS by default and
   rejects `@source` / `@theme` / `@utility` / `@custom-variant` without this.
 - `apps/web/public` is outside `files.includes`. It holds only static assets,
@@ -66,7 +70,7 @@ One rule:
 TypeScript 7 dropped the classic compiler API from the package root, so the
 script uses `typescript/unstable/ast` (node types, `SyntaxKind`, and the
 `forEachChild` / `getStart` methods on nodes) plus `typescript/unstable/async`
-for the `Program` — an AST now only comes out of a program, and the *sync* API
+for the `Program` — an AST now only comes out of a program, and the _sync_ API
 reaches for a Node stream internal that Bun does not expose, so the async one is
 the only option under our runtime. `unstable/` means these imports can break on
 a TypeScript minor; that is the cost of the rule and the reason it is pinned to
@@ -107,7 +111,7 @@ single named parser/guard so the cast is in one place.
 alphabetical order inside `export { a, b, c }` blocks. It was removed when we
 moved to Biome 2.
 
-Biome 2's `assist/source/organizeImports` sorts export specifiers *and* export
+Biome 2's `assist/source/organizeImports` sorts export specifiers _and_ export
 statements, and it is an error in `pnpm check`, so the coverage is strictly
 larger than the old rule. Keeping both was actively harmful: they disagreed on
 case ordering — Biome sorts uppercase first (`Auth, CreateAuthOptions,

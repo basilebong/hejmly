@@ -31,7 +31,7 @@ export const TimeChip = ({
         onClick={() => onStart(id, label, minutes)}
         className="-my-1.5 flex min-h-11 items-center transition active:scale-95"
       >
-        <span className="inline-flex h-8 items-center gap-1.5 rounded-full bg-slate-100 pr-3 pl-2.5 font-semibold text-[13px] text-slate-700">
+        <span className="inline-flex h-8 items-center gap-1.5 rounded-full bg-slate-100 pr-3 pl-2.5 text-[13px] font-semibold text-slate-700">
           <TimerIcon size={16} className="text-slate-500" />
           <span className="tabular-nums">{minutes} min</span>
         </span>
@@ -45,7 +45,7 @@ export const TimeChip = ({
         className="-my-1.5 flex min-h-11 items-center transition active:scale-95"
       >
         <span
-          className="relative inline-flex h-8 select-none items-center gap-1.5 overflow-hidden rounded-full pr-1.5 pl-2.5 font-semibold text-[13px] text-white"
+          className="relative inline-flex h-8 items-center gap-1.5 overflow-hidden rounded-full pr-1.5 pl-2.5 text-[13px] font-semibold text-white select-none"
           style={{ background: accent }}
         >
           <span
@@ -68,7 +68,7 @@ export const TimeChip = ({
         className="-my-1.5 flex min-h-11 items-center transition active:scale-95"
       >
         <span
-          className="inline-flex h-8 animate-oh-ring select-none items-center gap-1.5 rounded-full px-3 font-semibold text-[13px] text-white shadow-sm"
+          className="animate-oh-ring inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-[13px] font-semibold text-white shadow-sm select-none"
           style={{ background: accent }}
         >
           <BellRingingIcon size={15} weight="fill" />
