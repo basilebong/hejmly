@@ -346,7 +346,9 @@ export const importMutation = (env: Omit<ExpensesCacheEnv, "api"> & { api: Impor
     },
     onError: (error) =>
       env.notify.error(
-        error instanceof OfflineError ? OFFLINE_MESSAGE : "Couldn't import. Nothing was saved.",
+        error instanceof OfflineError
+          ? OFFLINE_MESSAGE
+          : "The import didn't go through. Your selection is still here.",
       ),
     onSettled: () => refreshAfterSettle(env.qc),
   });

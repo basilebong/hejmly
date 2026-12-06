@@ -9,6 +9,7 @@ import {
   detectDateFormats,
   detectDecimal,
   headerSignature,
+  isMoneyColumn,
   parseBankDate,
   suggestMapping,
 } from "./statement.ts";
@@ -56,6 +57,14 @@ describe("detectDateFormats", () => {
   test("blank cells are ignored; no values means no format", () => {
     expect(detectDateFormats(["", "2026-11-03"])).toEqual(["YYYY-MM-DD"]);
     expect(detectDateFormats(["", "  "])).toEqual([]);
+  });
+});
+
+describe("isMoneyColumn", () => {
+  test("most non-blank cells are amounts; a stray label is tolerated", () => {
+    expect(isMoneyColumn(["-1.00", "2.50", "", "3.00", "4.00", "n/a"], ".")).toBe(true);
+    expect(isMoneyColumn(["-1.00", "x", "y"], ".")).toBe(false);
+    expect(isMoneyColumn(["", " "], ".")).toBe(false);
   });
 });
 
@@ -198,6 +207,20 @@ describe("suggestMapping", () => {
 
   test("signed single amount column", () => {
     const rows = records("Date,Description,Amount,Balance\n2026-11-01,Coop,-12.50,100.00");
+    expect(suggestMapping(rows)).toEqual({
+      headerRow: 0,
+      date: 0,
+      dateFormat: "YYYY-MM-DD",
+      description: [1],
+      amount: { kind: "signed", column: 2, outgoing: "negative" },
+      decimal: ".",
+    });
+  });
+
+  test("a footer line such as a total doesn't hide the date and amount columns", () => {
+    const rows = records(
+      "Date,Description,Amount\n2026-11-01,Coop,-12.50\n2026-11-02,Migros,-8.00\n2026-11-03,SBB,-30.00\n2026-11-04,Denner,-4.20\nTotal,,-54.70",
+    );
     expect(suggestMapping(rows)).toEqual({
       headerRow: 0,
       date: 0,

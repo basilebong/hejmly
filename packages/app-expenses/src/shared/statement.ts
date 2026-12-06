@@ -167,13 +167,18 @@ const TEXT_HEADER =
 const columnValues = (records: readonly CsvRecord[], column: number): string[] =>
   records.map((r) => r.cells[column] ?? "");
 
-const isMoneyColumn = (values: readonly string[], decimal: "." | ","): boolean => {
+const MOSTLY = 0.8;
+
+const mostly = (values: readonly string[], test: (s: string) => boolean): boolean => {
   const present = nonBlank(values);
-  return (
-    present.length > 0 &&
-    present.every((s) => parseMoneyInput(s, { decimal, digits: 2 }).kind === "ok")
-  );
+  return present.length > 0 && present.filter(test).length / present.length >= MOSTLY;
 };
+
+export const isMoneyColumn = (values: readonly string[], decimal: "." | ","): boolean =>
+  mostly(values, (s) => parseMoneyInput(s, { decimal, digits: 2 }).kind === "ok");
+
+const likelyDateFormats = (values: readonly string[]): DateFormat[] =>
+  DATE_FORMATS.filter((f) => mostly(values, (s) => parseBankDate(s, f) !== null));
 
 export const suggestMapping = (records: readonly CsvRecord[]): ColumnMapping | null => {
   const headerRow = detectHeaderRow(records);
@@ -182,7 +187,7 @@ export const suggestMapping = (records: readonly CsvRecord[]): ColumnMapping | n
   const indexes = header.map((_, i) => i);
 
   const dated = indexes
-    .map((i) => ({ i, formats: detectDateFormats(columnValues(data, i)) }))
+    .map((i) => ({ i, formats: likelyDateFormats(columnValues(data, i)) }))
     .find(({ formats }) => formats.length > 0);
   const dateFormat = dated?.formats[0];
   if (dated === undefined || dateFormat === undefined) return null;
@@ -193,7 +198,7 @@ export const suggestMapping = (records: readonly CsvRecord[]): ColumnMapping | n
   const money = indexes.filter(
     (i) =>
       i !== dated.i &&
-      detectDateFormats(columnValues(data, i)).length === 0 &&
+      likelyDateFormats(columnValues(data, i)).length === 0 &&
       isMoneyColumn(columnValues(data, i), decimal) &&
       !BALANCE_HEADER.test(header[i] ?? ""),
   );

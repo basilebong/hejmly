@@ -19,7 +19,7 @@ const checkboxRootClass =
   "group -my-2.5 -ml-2.5 flex size-11 shrink-0 items-center justify-center rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-slate-900 disabled:opacity-40";
 
 const checkboxBoxClass =
-  "grid size-6 place-items-center rounded-md border-[1.5px] border-slate-500 bg-white group-data-[state=checked]:border-slate-900 group-data-[state=checked]:bg-slate-900 group-data-[state=indeterminate]:border-slate-900 group-data-[state=indeterminate]:bg-slate-900";
+  "grid size-6 place-items-center rounded-[6px] border-[1.5px] border-slate-500 bg-white group-data-[state=checked]:border-slate-900 group-data-[state=checked]:bg-slate-900 group-data-[state=indeterminate]:border-slate-900 group-data-[state=indeterminate]:bg-slate-900";
 
 const SquareCheck = ({
   checked,
@@ -115,7 +115,7 @@ export const StatementRow = memo(function StatementRow({
           aria-hidden="true"
           className="-my-2.5 -ml-2.5 flex size-11 shrink-0 items-center justify-center"
         >
-          <span className="grid size-6 place-items-center rounded-md bg-slate-100 text-slate-500">
+          <span className="grid size-6 place-items-center rounded-[6px] bg-slate-100 text-slate-500">
             <CheckIcon size={14} weight="bold" />
           </span>
         </span>
@@ -378,13 +378,13 @@ export const StatementSkeleton = (): ReactElement => (
       </div>
     </div>
     <div className="flex min-h-12 items-center gap-3 bg-slate-50 px-5">
-      <Pulse className="size-6 rounded-md" />
+      <Pulse className="size-6 rounded-[6px]" />
       <Pulse className="h-3 w-28" />
     </div>
     <div className="divide-y divide-slate-100 bg-white">
       {SKELETON_ROWS.map((row) => (
         <div key={row.id} className="flex gap-3 px-5 py-3">
-          <Pulse className="size-6 shrink-0 rounded-md" />
+          <Pulse className="size-6 shrink-0 rounded-[6px]" />
           <div className="flex-1">
             <div className="flex justify-between gap-3">
               <Pulse className="h-4" width={row.bar} />

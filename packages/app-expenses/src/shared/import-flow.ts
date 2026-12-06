@@ -25,6 +25,7 @@ import {
   type DebitRow,
   detectDateFormats,
   detectDecimal,
+  isMoneyColumn,
   parseBankDate,
   type RowProblem,
   type StatementRow,
@@ -438,17 +439,8 @@ export const assignColumn = (
   return redetectDateFormat(records, guessed);
 };
 
-const isMoneyColumn = (
-  records: readonly CsvRecord[],
-  column: number,
-  decimal: "." | ",",
-): boolean => {
-  const present = valuesOf(records, column).filter((s) => s.trim() !== "");
-  return (
-    present.length > 0 &&
-    present.every((s) => parseMoneyInput(s, { decimal, digits: 2 }).kind === "ok")
-  );
-};
+const isMoneyAt = (records: readonly CsvRecord[], column: number, decimal: "." | ","): boolean =>
+  isMoneyColumn(valuesOf(records, column), decimal);
 
 export type AmountMode = ColumnMapping["amount"]["kind"];
 
@@ -474,8 +466,7 @@ export const setAmountMode = (
   const free = columnChoices(records, mapping.headerRow)
     .map((c) => c.column)
     .filter((c) => !used.has(c));
-  const credit =
-    free.find((c) => isMoneyColumn(data, c, mapping.decimal)) ?? free[0] ?? amount.column;
+  const credit = free.find((c) => isMoneyAt(data, c, mapping.decimal)) ?? free[0] ?? amount.column;
   return { ...mapping, amount: { kind: "split", debit: amount.column, credit } };
 };
 
