@@ -2,10 +2,12 @@ import { describe, expect, test } from "bun:test";
 import * as v from "valibot";
 import { parseDay, parseMonth } from "./calendar.ts";
 import { type Fingerprint, FingerprintSchema } from "./fingerprint.ts";
+import type { MonthLock } from "./ledger.ts";
 import {
   buildCandidates,
   type Candidate,
   groupByMonth,
+  isSelectable,
   selectionTotal,
   toImportRows,
 } from "./selection.ts";
@@ -29,15 +31,37 @@ const CANDIDATES = (): Candidate[] =>
       { row: debit(4, "2026-11-05", 3000), fingerprint: fp("c") },
     ],
     new Set([fp("b")]),
+    () => null,
   );
+
+const NOV = parseMonth("2026-11");
 
 describe("buildCandidates", () => {
   test("marks rows already imported", () => {
-    expect(CANDIDATES().map((c) => [c.fingerprint, c.duplicate])).toEqual([
-      [fp("a"), false],
-      [fp("b"), true],
-      [fp("c"), false],
+    expect(CANDIDATES().map((c) => [c.fingerprint, c.state])).toEqual([
+      [fp("a"), { kind: "new" }],
+      [fp("b"), { kind: "duplicate" }],
+      [fp("c"), { kind: "new" }],
     ]);
+  });
+
+  test("marks rows dated in a settled or archived month, even ones imported before", () => {
+    const locks = new Map<string, MonthLock>([[NOV, "archived"]]);
+    const built = buildCandidates(
+      [
+        { row: debit(2, "2026-10-30", 1000), fingerprint: fp("a") },
+        { row: debit(3, "2026-11-02", 2000), fingerprint: fp("b") },
+        { row: debit(4, "2026-11-05", 3000), fingerprint: fp("c") },
+      ],
+      new Set([fp("b")]),
+      (month) => locks.get(month) ?? null,
+    );
+    expect(built.map((c) => c.state)).toEqual([
+      { kind: "new" },
+      { kind: "locked", lock: "archived" },
+      { kind: "locked", lock: "archived" },
+    ]);
+    expect(built.map(isSelectable)).toEqual([true, false, false]);
   });
 });
 
@@ -59,6 +83,24 @@ describe("groupByMonth", () => {
 });
 
 describe("toImportRows", () => {
+  test("never sends a row in a locked month, even if it was ticked before the month was settled", () => {
+    const built = buildCandidates(
+      [
+        { row: debit(2, "2026-10-30", 1000), fingerprint: fp("a") },
+        { row: debit(3, "2026-11-02", 2000), fingerprint: fp("b") },
+      ],
+      new Set(),
+      (month) => (month === NOV ? "settled" : null),
+    );
+    const rows = toImportRows(built, {
+      selected: new Set([fp("a"), fp("b")]),
+      defaultSplit: "equal",
+      splits: new Map(),
+    });
+    expect(rows.map((r) => r.fingerprint)).toEqual([fp("a")]);
+    expect(selectionTotal(built, new Set([fp("a"), fp("b")]))).toEqual({ count: 1, amount: 1000 });
+  });
+
   test("selected, non-duplicate rows with per-row split overrides", () => {
     const rows = toImportRows(CANDIDATES(), {
       selected: new Set([fp("a"), fp("b"), fp("c")]),

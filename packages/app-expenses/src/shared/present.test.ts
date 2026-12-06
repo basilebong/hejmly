@@ -1,16 +1,24 @@
 import { describe, expect, test } from "bun:test";
 import { parseUserId } from "@hejmly/core/shared";
 import { parseDay, parseMonth } from "./calendar.ts";
-import { computeLedger, type LedgerExpense } from "./ledger.ts";
+import type { ExpensesError } from "./errors.ts";
+import { computeLedger, type LedgerExpense, SETTLEMENT_RETENTION_MS } from "./ledger.ts";
 import {
   balanceHeadline,
   defaultExpenseDay,
   diffExpense,
+  expensesErrorMessage,
   loadProblem,
+  lockedDateMessage,
+  monthEntries,
   monthShareText,
+  monthStatusLabel,
   monthsSentence,
   ratioPercent,
   salaryNudge,
+  settleLockText,
+  settlementText,
+  settleUpNotes,
   settleUpState,
   shareLine,
   splitHelp,
@@ -188,38 +196,242 @@ describe("salaryNudge", () => {
 });
 
 describe("settleUpState", () => {
-  test("offers the ended, final months and says what is still waiting", () => {
+  const name = (m: string) => m;
+
+  test("offers the ended, final months and says which open months are left out and why", () => {
     const ledger = computeLedger(
       pair,
       [
         { amount: 1000, paidBy: A, split: "equal", month: OCT },
         { amount: 1000, paidBy: A, split: "income", month: NOV },
+        { amount: 4000, paidBy: B, split: "equal", month: DEC },
       ],
       [],
       [],
       DEC,
     );
-    expect(settleUpState(ledger)).toEqual({
+    expect(settleUpState(ledger, DEC)).toEqual({
       kind: "ready",
       months: [OCT],
       balance: { kind: "owes", from: B, to: A, amount: 500 },
+      partial: true,
+      notEnded: [DEC],
       waiting: [NOV],
     });
   });
 
-  test("nothing to settle while only the current month has expenses", () => {
+  test("covers the whole headline when every open month can be settled", () => {
     const ledger = computeLedger(
       pair,
-      [{ amount: 1000, paidBy: A, split: "equal", month: DEC }],
+      [{ amount: 1000, paidBy: A, split: "equal", month: OCT }],
       [],
       [],
       DEC,
     );
-    expect(settleUpState(ledger)).toEqual({ kind: "nothing", waiting: [] });
-    expect(settleUpState(computeLedger(pair, [], [], [], DEC))).toEqual({
-      kind: "nothing",
+    expect(settleUpState(ledger, DEC)).toEqual({
+      kind: "ready",
+      months: [OCT],
+      balance: { kind: "owes", from: B, to: A, amount: 500 },
+      partial: false,
+      notEnded: [],
       waiting: [],
     });
+  });
+
+  test("a month that is still running is not ended even while it waits for salaries", () => {
+    const ledger = computeLedger(
+      pair,
+      [{ amount: 1000, paidBy: A, split: "income", month: DEC }],
+      [],
+      [],
+      DEC,
+    );
+    expect(settleUpState(ledger, DEC)).toEqual({ kind: "nothing", notEnded: [DEC], waiting: [] });
+    expect(settleUpState(computeLedger(pair, [], [], [], DEC), DEC)).toEqual({
+      kind: "nothing",
+      notEnded: [],
+      waiting: [],
+    });
+  });
+
+  test("notes say when each left-out month can be settled", () => {
+    expect(settleUpNotes({ notEnded: [DEC], waiting: [NOV, OCT] }, name)).toEqual([
+      "2026-12 can be settled once it's over.",
+      "2026-11 and 2026-10 can be settled once both salaries are in.",
+    ]);
+    expect(settleUpNotes({ notEnded: [], waiting: [] }, name)).toEqual([]);
+  });
+});
+
+describe("settleLockText", () => {
+  const name = (m: string) => m;
+  const date = (at: number) => `day ${at}`;
+
+  test("says what settling locks, when the details go and what stays", () => {
+    expect(settleLockText([OCT], 7, name, date)).toBe(
+      "Settling locks 2026-10. Its expenses and salaries are deleted on day 7; the total and who paid whom stay. Until then you can undo it.",
+    );
+    expect(settleLockText([OCT, NOV], 7, name, date)).toBe(
+      "Settling locks 2026-10 and 2026-11. Their expenses and salaries are deleted on day 7; the totals and who paid whom stay. Until then you can undo it.",
+    );
+  });
+});
+
+describe("settlementText", () => {
+  const fmt = (n: number) => `CHF ${n}`;
+
+  test("says who paid whom, from the viewer's side", () => {
+    expect(settlementText({ kind: "owes", from: B, to: A, amount: 5 }, household(), fmt)).toBe(
+      "Anna paid you CHF 5",
+    );
+    expect(settlementText({ kind: "owes", from: A, to: B, amount: 5 }, household(), fmt)).toBe(
+      "You paid Anna CHF 5",
+    );
+    expect(settlementText({ kind: "even" }, household(), fmt)).toBe("Even: nothing was owed");
+  });
+});
+
+describe("monthStatusLabel", () => {
+  const date = (at: number) => `day ${at}`;
+
+  test("open months have no label; settled ones say until when their details are kept", () => {
+    expect(monthStatusLabel({ kind: "open" }, date)).toBeNull();
+    expect(
+      monthStatusLabel(
+        { kind: "settled", settledAt: 1, purgeAt: 9, settlement: { kind: "even" } },
+        date,
+      ),
+    ).toBe("Settled · details kept until day 9");
+    expect(
+      monthStatusLabel(
+        {
+          kind: "archived",
+          settledAt: 1,
+          purgedAt: 9,
+          total: 3,
+          settlement: { kind: "even" },
+        },
+        date,
+      ),
+    ).toBe("Settled · details deleted");
+  });
+});
+
+describe("monthEntries", () => {
+  test("merges months and archived tombstones, newest first", () => {
+    const ledger = computeLedger(
+      pair,
+      [
+        { amount: 1000, paidBy: A, split: "equal", month: DEC },
+        { amount: 1000, paidBy: A, split: "equal", month: OCT },
+      ],
+      [],
+      [
+        {
+          month: NOV,
+          status: {
+            kind: "archived",
+            settledAt: 1,
+            purgedAt: 1 + SETTLEMENT_RETENTION_MS,
+            total: 300,
+            settlement: { kind: "even" },
+          },
+        },
+        {
+          month: parseMonth("2026-09"),
+          status: {
+            kind: "archived",
+            settledAt: 1,
+            purgedAt: 2,
+            total: 300,
+            settlement: { kind: "even" },
+          },
+        },
+      ],
+      DEC,
+    );
+    expect(monthEntries(ledger).map((e) => [e.kind, e.month])).toEqual([
+      ["month", DEC],
+      ["archived", NOV],
+      ["month", OCT],
+      ["archived", parseMonth("2026-09")],
+    ]);
+  });
+});
+
+describe("lockedDateMessage", () => {
+  test("refuses a date in a settled or archived month and says what to do", () => {
+    expect(lockedDateMessage("settled", "November")).toBe(
+      "November is settled. Pick another date, or undo November's settlement first.",
+    );
+    expect(lockedDateMessage("archived", "November")).toBe(
+      "November is settled and its details are deleted. Pick another date.",
+    );
+  });
+});
+
+describe("expensesErrorMessage", () => {
+  const name = (m: string) => m;
+  const say = (e: ExpensesError) => expensesErrorMessage(e, name);
+
+  test("a locked month says why and how to change it", () => {
+    expect(say({ kind: "month_locked", months: [{ month: NOV, status: "settled" }] })).toBe(
+      "2026-11 is settled. Undo the settlement to change it.",
+    );
+    expect(say({ kind: "month_locked", months: [{ month: NOV, status: "archived" }] })).toBe(
+      "2026-11 is settled and its details are deleted. It can't be changed.",
+    );
+    expect(
+      say({
+        kind: "month_locked",
+        months: [
+          { month: OCT, status: "settled" },
+          { month: NOV, status: "settled" },
+        ],
+      }),
+    ).toBe("2026-10 and 2026-11 are settled. Undo their settlements to change them.");
+    expect(
+      say({
+        kind: "month_locked",
+        months: [
+          { month: OCT, status: "archived" },
+          { month: NOV, status: "settled" },
+        ],
+      }),
+    ).toBe("2026-10 and 2026-11 are settled, so they can't be changed.");
+  });
+
+  test("settling problems say what happened", () => {
+    expect(say({ kind: "month_not_settleable", month: NOV, reason: "not_ended" })).toBe(
+      "2026-11 isn't over yet, so it can't be settled.",
+    );
+    expect(say({ kind: "month_not_settleable", month: NOV, reason: "waiting" })).toBe(
+      "2026-11 can be settled once both salaries are in.",
+    );
+    expect(say({ kind: "month_not_settleable", month: NOV, reason: "empty" })).toBe(
+      "2026-11 has no expenses to settle.",
+    );
+    expect(say({ kind: "month_not_settleable", month: NOV, reason: "settled" })).toBe(
+      "2026-11 is already settled.",
+    );
+    expect(say({ kind: "month_not_settleable", month: NOV, reason: "archived" })).toBe(
+      "2026-11 is already settled.",
+    );
+    expect(say({ kind: "nothing_to_settle" })).toBe("There's nothing to settle right now.");
+    expect(
+      say({ kind: "settlement_stale", expected: { kind: "even" }, actual: { kind: "even" } }),
+    ).toBe("The balance changed. Check the new amount and try again.");
+    expect(say({ kind: "month_not_settled", month: NOV })).toBe(
+      "2026-11 isn't settled, so there's nothing to undo.",
+    );
+    expect(say({ kind: "month_archived", month: NOV })).toBe(
+      "2026-11's details are already deleted, so the settlement can't be undone.",
+    );
+  });
+
+  test("other errors fall back to the action's own message", () => {
+    expect(say({ kind: "invalid_input", message: "x" })).toBeNull();
+    expect(say({ kind: "not_a_partner" })).toBeNull();
   });
 });
 

@@ -33,9 +33,9 @@ import {
   parseExpenseId,
   parseMonth,
   type Salary,
-  SETTLEMENT_RETENTION_MS,
   SplitSchema,
   sameBalance,
+  settledStatus,
   statusOf,
   summarizeMonth,
   type UpdateExpenseInput,
@@ -228,27 +228,19 @@ export const createExpensesService = (
       settlement.kind === "owes"
         ? { fromUserId: settlement.from, toUserId: settlement.to, amount: settlement.amount }
         : { fromUserId: null, toUserId: null, amount: 0 };
-    const purgeAt = new Date(at.getTime() + SETTLEMENT_RETENTION_MS);
+    const status = settledStatus(settlement, at.getTime());
     tx.insert(expensesSettlements)
       .values({
         month: summary.month,
         settledAt: at,
-        purgeAt,
+        purgeAt: new Date(status.purgeAt),
         purgedAt: null,
         settledByUserId: viewer,
         ...direction,
         total: summary.total,
       })
       .run();
-    return {
-      ...summary,
-      status: {
-        kind: "settled",
-        settledAt: at.getTime(),
-        purgeAt: purgeAt.getTime(),
-        settlement,
-      },
-    };
+    return { ...summary, status };
   };
 
   const write = <T>(fn: (tx: Tx) => Result<T, ExpensesError>): Result<T, ExpensesError> =>

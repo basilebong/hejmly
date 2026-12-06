@@ -215,6 +215,7 @@ describe("importReducer", () => {
         },
       ],
       new Set(),
+      () => null,
     );
     if (a === undefined || b === undefined) throw new Error("fixture");
     const picked = [

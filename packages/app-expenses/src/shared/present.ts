@@ -1,10 +1,16 @@
 import type { UserId } from "@hejmly/core/shared";
 import { match } from "ts-pattern";
 import { type Day, dayFromParts, type Month, monthOf } from "./calendar.ts";
+import type { ExpensesError } from "./errors.ts";
 import {
+  type ArchivedMonth,
   type Balance,
   type Ledger,
   type LedgerExpense,
+  type MonthLock,
+  type MonthStatus,
+  type MonthSummary,
+  monthSettleability,
   type Pair,
   shareOf,
   type Weights,
@@ -127,18 +133,162 @@ export const salaryNudge = (ledger: Ledger, household: Household): SalaryNudge =
 };
 
 export type SettleUpState =
-  | { kind: "nothing"; waiting: Month[] }
-  | { kind: "ready"; months: Month[]; balance: Balance; waiting: Month[] };
+  | { kind: "nothing"; notEnded: Month[]; waiting: Month[] }
+  | {
+      kind: "ready";
+      months: Month[];
+      balance: Balance;
+      partial: boolean;
+      notEnded: Month[];
+      waiting: Month[];
+    };
 
-export const settleUpState = (ledger: Ledger): SettleUpState =>
-  ledger.settleable.months.length === 0
-    ? { kind: "nothing", waiting: ledger.waitingMonths }
+export const settleUpState = (ledger: Ledger, currentMonth: Month): SettleUpState => {
+  const blocked = (reason: "not_ended" | "waiting"): Month[] =>
+    ledger.months
+      .filter((s) => monthSettleability(s, currentMonth).kind === reason)
+      .map((s) => s.month);
+  const notEnded = blocked("not_ended");
+  const waiting = blocked("waiting");
+  return ledger.settleable.months.length === 0
+    ? { kind: "nothing", notEnded, waiting }
     : {
         kind: "ready",
         months: ledger.settleable.months,
         balance: ledger.settleable.balance,
-        waiting: ledger.waitingMonths,
+        partial: notEnded.length + waiting.length > 0,
+        notEnded,
+        waiting,
       };
+};
+
+export const settleUpNotes = (
+  state: { notEnded: readonly Month[]; waiting: readonly Month[] },
+  name: (m: Month) => string,
+): string[] => {
+  const one = (months: readonly Month[]): boolean => months.length === 1;
+  return [
+    ...(state.notEnded.length === 0
+      ? []
+      : [
+          `${monthsSentence(state.notEnded, name)} can be settled once ${one(state.notEnded) ? "it's" : "they're"} over.`,
+        ]),
+    ...(state.waiting.length === 0
+      ? []
+      : [`${monthsSentence(state.waiting, name)} can be settled once both salaries are in.`]),
+  ];
+};
+
+export const settleLockText = (
+  months: readonly Month[],
+  purgeAt: number,
+  name: (m: Month) => string,
+  date: (at: number) => string,
+): string => {
+  const one = months.length === 1;
+  return `Settling locks ${monthsSentence(months, name)}. ${one ? "Its" : "Their"} expenses and salaries are deleted on ${date(purgeAt)}; the ${one ? "total" : "totals"} and who paid whom stay. Until then you can undo it.`;
+};
+
+export const settlementText = (
+  settlement: Balance,
+  household: Household,
+  format: (minor: number) => string,
+): string =>
+  match(settlement)
+    .with({ kind: "even" }, () => "Even: nothing was owed")
+    .with({ kind: "owes" }, (b) =>
+      b.from === household.me
+        ? `You paid ${nameOf(b.to, household)} ${format(b.amount)}`
+        : `${nameOf(b.from, household)} paid you ${format(b.amount)}`,
+    )
+    .exhaustive();
+
+export const monthStatusLabel = (
+  status: MonthStatus,
+  date: (at: number) => string,
+): string | null =>
+  match(status)
+    .with({ kind: "open" }, () => null)
+    .with({ kind: "settled" }, (s) => `Settled · details kept until ${date(s.purgeAt)}`)
+    .with({ kind: "archived" }, () => "Settled · details deleted")
+    .exhaustive();
+
+export type MonthEntry =
+  | { kind: "month"; month: Month; summary: MonthSummary }
+  | { kind: "archived"; month: Month; archived: ArchivedMonth };
+
+export const monthEntries = (ledger: Ledger): MonthEntry[] =>
+  [
+    ...ledger.months.map(
+      (summary): MonthEntry => ({ kind: "month", month: summary.month, summary }),
+    ),
+    ...ledger.archived.map(
+      (archived): MonthEntry => ({ kind: "archived", month: archived.month, archived }),
+    ),
+  ].sort((a, b) => (a.month < b.month ? 1 : a.month > b.month ? -1 : 0));
+
+export const lockedDateMessage = (lock: MonthLock, name: string): string =>
+  match(lock)
+    .with(
+      "settled",
+      () => `${name} is settled. Pick another date, or undo ${name}'s settlement first.`,
+    )
+    .with("archived", () => `${name} is settled and its details are deleted. Pick another date.`)
+    .exhaustive();
+
+export const expensesErrorMessage = (
+  error: ExpensesError,
+  name: (m: Month) => string,
+): string | null =>
+  match(error)
+    .with({ kind: "month_locked" }, ({ months }) => {
+      const list = monthsSentence(
+        months.map((m) => m.month),
+        name,
+      );
+      const anyArchived = months.some((m) => m.status === "archived");
+      if (months.length === 1) {
+        return anyArchived
+          ? `${list} is settled and its details are deleted. It can't be changed.`
+          : `${list} is settled. Undo the settlement to change it.`;
+      }
+      return anyArchived
+        ? `${list} are settled, so they can't be changed.`
+        : `${list} are settled. Undo their settlements to change them.`;
+    })
+    .with({ kind: "month_not_settleable" }, ({ month, reason }) =>
+      match(reason)
+        .with("not_ended", () => `${name(month)} isn't over yet, so it can't be settled.`)
+        .with("waiting", () => `${name(month)} can be settled once both salaries are in.`)
+        .with("empty", () => `${name(month)} has no expenses to settle.`)
+        .with("settled", "archived", () => `${name(month)} is already settled.`)
+        .exhaustive(),
+    )
+    .with({ kind: "nothing_to_settle" }, () => "There's nothing to settle right now.")
+    .with(
+      { kind: "settlement_stale" },
+      () => "The balance changed. Check the new amount and try again.",
+    )
+    .with(
+      { kind: "month_not_settled" },
+      ({ month }) => `${name(month)} isn't settled, so there's nothing to undo.`,
+    )
+    .with(
+      { kind: "month_archived" },
+      ({ month }) =>
+        `${name(month)}'s details are already deleted, so the settlement can't be undone.`,
+    )
+    .with(
+      { kind: "not_a_pair" },
+      { kind: "not_a_partner" },
+      { kind: "household_changed" },
+      { kind: "currency_changed" },
+      { kind: "partner_not_found" },
+      { kind: "expense_not_found" },
+      { kind: "invalid_input" },
+      () => null,
+    )
+    .exhaustive();
 
 const lastDayOf = (month: Month): Day => {
   const y = Number(month.slice(0, 4));

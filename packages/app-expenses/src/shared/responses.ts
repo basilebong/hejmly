@@ -1,6 +1,7 @@
 import { UserIdSchema } from "@hejmly/core/shared";
 import * as v from "valibot";
 import { DaySchema, MonthSchema } from "./calendar.ts";
+import type { ExpensesError } from "./errors.ts";
 import { FingerprintSchema } from "./fingerprint.ts";
 import { ExpenseIdSchema } from "./ids.ts";
 import { SplitSchema } from "./validation.ts";
@@ -131,3 +132,30 @@ export const ImportOutcomeSchema = v.object({ created: Amount, skipped: Amount }
 export const KnownFingerprintsSchema = v.object({ fingerprints: v.array(FingerprintSchema) });
 export const DeletedExpenseSchema = v.object({ id: ExpenseIdSchema });
 export const ErrorResponseSchema = v.object({ kind: v.string(), message: v.optional(v.string()) });
+
+export const ExpensesErrorSchema: v.GenericSchema<unknown, ExpensesError> = v.variant("kind", [
+  v.object({ kind: v.literal("not_a_pair"), members: v.number() }),
+  v.object({ kind: v.literal("not_a_partner") }),
+  v.object({ kind: v.literal("household_changed") }),
+  v.object({ kind: v.literal("currency_changed"), stored: v.string() }),
+  v.object({ kind: v.literal("partner_not_found"), id: UserIdSchema }),
+  v.object({ kind: v.literal("expense_not_found"), id: ExpenseIdSchema }),
+  v.object({
+    kind: v.literal("month_locked"),
+    months: v.array(v.object({ month: MonthSchema, status: v.picklist(["settled", "archived"]) })),
+  }),
+  v.object({
+    kind: v.literal("month_not_settleable"),
+    month: MonthSchema,
+    reason: v.picklist(["not_ended", "empty", "waiting", "settled", "archived"]),
+  }),
+  v.object({ kind: v.literal("nothing_to_settle") }),
+  v.object({
+    kind: v.literal("settlement_stale"),
+    expected: BalanceSchema,
+    actual: BalanceSchema,
+  }),
+  v.object({ kind: v.literal("month_not_settled"), month: MonthSchema }),
+  v.object({ kind: v.literal("month_archived"), month: MonthSchema }),
+  v.object({ kind: v.literal("invalid_input"), message: v.string() }),
+]);

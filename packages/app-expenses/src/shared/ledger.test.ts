@@ -4,7 +4,9 @@ import { parseMonth } from "./calendar.ts";
 import {
   type ClosedMonth,
   computeLedger,
+  deriveLedger,
   type LedgerExpense,
+  ledgerLocks,
   type MonthStatus,
   type MonthSummary,
   monthLock,
@@ -14,9 +16,11 @@ import {
   type SalaryEntry,
   SETTLEMENT_RETENTION_MS,
   sameBalance,
+  settledStatus,
   shareOf,
   summarizeMonth,
   weightsFor,
+  withMonthStatus,
 } from "./ledger.ts";
 
 const A = parseUserId("u_basile");
@@ -397,5 +401,101 @@ describe("sameBalance", () => {
     expect(sameBalance(owes, { ...owes, amount: 6 })).toBe(false);
     expect(sameBalance(owes, { ...owes, from: A, to: B })).toBe(false);
     expect(sameBalance(owes, { kind: "even" })).toBe(false);
+  });
+});
+
+describe("settledStatus", () => {
+  test("keeps the details for the retention period from the moment of settling", () => {
+    const owes = { kind: "owes", from: B, to: A, amount: 5 } as const;
+    expect(settledStatus(owes, 1000)).toEqual({
+      kind: "settled",
+      settledAt: 1000,
+      purgeAt: 1000 + SETTLEMENT_RETENTION_MS,
+      settlement: owes,
+    });
+  });
+});
+
+describe("deriveLedger", () => {
+  const expenses = [
+    expense({ month: SEP, amount: 2000 }),
+    expense({ month: OCT, amount: 6000 }),
+    expense({ month: NOV, split: "income" }),
+    expense({ month: DEC, paidBy: B, amount: 100000 }),
+  ];
+
+  test("gives back exactly what computeLedger derives from the same month summaries", () => {
+    const closed = [settledOn(SEP, { kind: "owes", from: B, to: A, amount: 1000 })];
+    const full = computeLedger(
+      PAIR,
+      expenses,
+      [],
+      [...closed, archivedOn(parseMonth("2026-08"), 40)],
+      DEC,
+    );
+    expect(deriveLedger(PAIR, full.months, full.archived, DEC)).toEqual(full);
+  });
+
+  test("an empty ledger is even with nothing to settle", () => {
+    expect(deriveLedger(PAIR, [], [], DEC)).toEqual({
+      balance: { kind: "even" },
+      months: [],
+      waitingMonths: [],
+      settleable: { months: [], balance: { kind: "even" } },
+      archived: [],
+    });
+  });
+});
+
+describe("withMonthStatus", () => {
+  const ledger = () =>
+    computeLedger(
+      PAIR,
+      [
+        expense({ month: SEP, amount: 2000 }),
+        expense({ month: OCT, amount: 6000 }),
+        expense({ month: DEC, paidBy: B, amount: 100000 }),
+      ],
+      [],
+      [],
+      DEC,
+    );
+
+  test("settling a month takes it out of the balance and out of what can be settled", () => {
+    const status = settledStatus({ kind: "owes", from: B, to: A, amount: 3000 }, 50);
+    const next = withMonthStatus(ledger(), PAIR, OCT, status, DEC);
+    expect(next.months.find((m) => m.month === OCT)?.status).toEqual(status);
+    expect(next.balance).toEqual({ kind: "owes", from: A, to: B, amount: 49000 });
+    expect(next.settleable).toEqual({
+      months: [SEP],
+      balance: { kind: "owes", from: B, to: A, amount: 1000 },
+    });
+  });
+
+  test("reopening a settled month puts it back, the same as recomputing from scratch", () => {
+    const settled = withMonthStatus(ledger(), PAIR, OCT, settledStatus({ kind: "even" }, 1), DEC);
+    expect(withMonthStatus(settled, PAIR, OCT, OPEN, DEC)).toEqual(ledger());
+  });
+
+  test("a month the ledger doesn't list is left alone", () => {
+    expect(withMonthStatus(ledger(), PAIR, NOV, settledStatus({ kind: "even" }, 1), DEC)).toEqual(
+      ledger(),
+    );
+  });
+});
+
+describe("ledgerLocks", () => {
+  test("lists settled and archived months; open months accept changes", () => {
+    const l = computeLedger(
+      PAIR,
+      [expense({ month: NOV }), expense({ month: OCT })],
+      [],
+      [settledOn(OCT, { kind: "even" }), archivedOn(SEP, 1000)],
+      DEC,
+    );
+    expect([...ledgerLocks(l)]).toEqual([
+      [OCT, "settled"],
+      [SEP, "archived"],
+    ]);
   });
 });

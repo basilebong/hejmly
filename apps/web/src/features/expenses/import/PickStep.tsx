@@ -13,6 +13,7 @@ import {
   importedMessage,
   importLimitMessage,
   type Month,
+  type MonthLock,
   type Picks,
   paidBySentence,
   partnerOf,
@@ -104,6 +105,7 @@ type PickStepProps = {
   digits: number;
   debits: FingerprintedDebit[] | null;
   picks: Picks;
+  locks: ReadonlyMap<Month, MonthLock>;
   dispatch: Dispatch<ImportAction>;
 };
 
@@ -118,6 +120,7 @@ export const PickStep = ({
   digits,
   debits,
   picks,
+  locks,
   dispatch,
 }: PickStepProps): ReactElement => {
   const env = useExpensesCacheEnv();
@@ -133,8 +136,8 @@ export const PickStep = ({
     () =>
       debits === null || known.data === undefined
         ? null
-        : buildCandidates(debits, new Set(known.data)),
-    [debits, known.data],
+        : buildCandidates(debits, new Set(known.data), (month) => locks.get(month) ?? null),
+    [debits, known.data, locks],
   );
   const groups = useMemo(
     () => groupByMonth(filterCandidates(candidates ?? [], query, digits)),

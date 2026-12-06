@@ -238,6 +238,71 @@ export const monthUnsettleability = (status: MonthStatus, now: Date): Unsettleab
 
 const newestFirst = (a: Month, b: Month): number => (a < b ? 1 : a > b ? -1 : 0);
 
+export const settledStatus = (settlement: Balance, at: number): SettledStatus => ({
+  kind: "settled",
+  settledAt: at,
+  purgeAt: at + SETTLEMENT_RETENTION_MS,
+  settlement,
+});
+
+const signedNet = (pair: Pair, balance: Balance): number =>
+  match(balance)
+    .with({ kind: "even" }, () => 0)
+    .with({ kind: "owes" }, (b) => signedToward(pair, { debtor: b.from, amount: b.amount }))
+    .exhaustive();
+
+export const deriveLedger = (
+  pair: Pair,
+  months: readonly MonthSummary[],
+  archived: readonly ArchivedMonth[],
+  currentMonth: Month,
+): Ledger => {
+  let net = 0;
+  let settleableNet = 0;
+  const settleableMonths: Month[] = [];
+  for (const summary of months) {
+    const monthNet = signedNet(pair, summary.balance);
+    if (summary.status.kind === "open") net += monthNet;
+    if (monthSettleability(summary, currentMonth).kind === "settleable") {
+      settleableNet += monthNet;
+      settleableMonths.push(summary.month);
+    }
+  }
+  return {
+    balance: balanceFrom(pair, net),
+    months: [...months],
+    waitingMonths: months
+      .filter((s) => s.status.kind === "open" && s.waitingTotal > 0)
+      .map((s) => s.month),
+    settleable: { months: settleableMonths, balance: balanceFrom(pair, settleableNet) },
+    archived: [...archived],
+  };
+};
+
+export const withMonthStatus = (
+  ledger: Ledger,
+  pair: Pair,
+  month: Month,
+  status: { kind: "open" } | SettledStatus,
+  currentMonth: Month,
+): Ledger =>
+  deriveLedger(
+    pair,
+    ledger.months.map((s) => (s.month === month ? { ...s, status } : s)),
+    ledger.archived,
+    currentMonth,
+  );
+
+export const ledgerLocks = (ledger: Ledger): ReadonlyMap<Month, MonthLock> => {
+  const locks = new Map<Month, MonthLock>();
+  for (const s of ledger.months) {
+    const lock = monthLock(s.status);
+    if (lock !== null) locks.set(s.month, lock);
+  }
+  for (const a of ledger.archived) locks.set(a.month, "archived");
+  return locks;
+};
+
 export const computeLedger = (
   pair: Pair,
   expenses: readonly LedgerExpense[],
@@ -251,26 +316,11 @@ export const computeLedger = (
     if (list === undefined) byMonth.set(e.month, [e]);
     else list.push(e);
   }
-  const months = [...byMonth.keys()].sort(newestFirst);
-
-  let net = 0;
-  let settleableNet = 0;
-  const summaries: MonthSummary[] = [];
-  const settleableMonths: Month[] = [];
-  for (const month of months) {
-    const tally = tallyMonth(month, pair, byMonth.get(month) ?? [], salaries);
-    const summary: MonthSummary = {
-      ...tally.summary,
-      balance: balanceFrom(pair, tally.net),
-      status: statusOf(closed, month),
-    };
-    summaries.push(summary);
-    if (summary.status.kind === "open") net += tally.net;
-    if (monthSettleability(summary, currentMonth).kind === "settleable") {
-      settleableNet += tally.net;
-      settleableMonths.push(month);
-    }
-  }
+  const summaries = [...byMonth.keys()]
+    .sort(newestFirst)
+    .map((month) =>
+      summarizeMonth(month, pair, byMonth.get(month) ?? [], salaries, statusOf(closed, month)),
+    );
 
   const archived = closed
     .flatMap((c): ArchivedMonth[] =>
@@ -288,13 +338,5 @@ export const computeLedger = (
     )
     .sort((a, b) => newestFirst(a.month, b.month));
 
-  return {
-    balance: balanceFrom(pair, net),
-    months: summaries,
-    waitingMonths: summaries
-      .filter((s) => s.status.kind === "open" && s.waitingTotal > 0)
-      .map((s) => s.month),
-    settleable: { months: settleableMonths, balance: balanceFrom(pair, settleableNet) },
-    archived,
-  };
+  return deriveLedger(pair, summaries, archived, currentMonth);
 };

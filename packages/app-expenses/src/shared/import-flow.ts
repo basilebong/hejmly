@@ -18,7 +18,7 @@ import type { Fingerprint } from "./fingerprint.ts";
 import type { Split } from "./ledger.ts";
 import { parseMoneyInput } from "./money.ts";
 import { monthsSentence } from "./present.ts";
-import type { Candidate, SelectionChoices } from "./selection.ts";
+import { type Candidate, isSelectable, type SelectionChoices } from "./selection.ts";
 import {
   applyMapping,
   type ColumnMapping,
@@ -562,7 +562,7 @@ export type Picks = {
 export const EMPTY_PICKS: Picks = { selected: new Set(), splits: new Map() };
 
 export const toggleCandidate = (picks: Picks, candidate: Candidate, checked: boolean): Picks => {
-  if (candidate.duplicate) return picks;
+  if (!isSelectable(candidate)) return picks;
   const selected = new Set(picks.selected);
   if (checked) selected.add(candidate.fingerprint);
   else selected.delete(candidate.fingerprint);
@@ -570,7 +570,7 @@ export const toggleCandidate = (picks: Picks, candidate: Candidate, checked: boo
 };
 
 export const splitCandidate = (picks: Picks, candidate: Candidate, split: Split): Picks => {
-  if (candidate.duplicate) return picks;
+  if (!isSelectable(candidate)) return picks;
   const splits = new Map(picks.splits);
   splits.set(candidate.fingerprint, split);
   return { ...toggleCandidate(picks, candidate, true), splits };
@@ -586,7 +586,7 @@ export const groupCheckState = (
   candidates: readonly Candidate[],
   selected: ReadonlySet<Fingerprint>,
 ): GroupCheckState => {
-  const selectable = candidates.filter((c) => !c.duplicate);
+  const selectable = candidates.filter(isSelectable);
   const count = selectable.filter((c) => selected.has(c.fingerprint)).length;
   const checked =
     count === 0 ? false : count === selectable.length ? true : ("indeterminate" as const);
@@ -600,11 +600,27 @@ export const selectGroup = (
 ): Picks => {
   const selected = new Set(picks.selected);
   for (const c of candidates) {
-    if (c.duplicate) continue;
+    if (!isSelectable(c)) continue;
     if (checked) selected.add(c.fingerprint);
     else selected.delete(c.fingerprint);
   }
   return { ...picks, selected };
+};
+
+export const candidateNote = (
+  candidate: Candidate,
+  name: (month: Month) => string,
+): string | null =>
+  match(candidate.state)
+    .with({ kind: "new" }, () => null)
+    .with({ kind: "duplicate" }, () => "Already imported")
+    .with({ kind: "locked" }, () => `In settled ${name(monthOf(candidate.row.date))}`)
+    .exhaustive();
+
+export const unselectableNote = (candidates: readonly Candidate[]): string => {
+  if (candidates.every((c) => c.state.kind === "locked")) return "Settled";
+  if (candidates.every((c) => c.state.kind === "duplicate")) return "Already imported";
+  return "Imported or settled";
 };
 
 export type SplitCounts = { equal: number; income: number };
@@ -615,7 +631,7 @@ export const splitCounts = (
 ): SplitCounts => {
   const counts = { equal: 0, income: 0 };
   for (const c of candidates) {
-    if (c.duplicate || !choices.selected.has(c.fingerprint)) continue;
+    if (!isSelectable(c) || !choices.selected.has(c.fingerprint)) continue;
     const split = choices.splits.get(c.fingerprint) ?? choices.defaultSplit;
     counts[split] += 1;
   }

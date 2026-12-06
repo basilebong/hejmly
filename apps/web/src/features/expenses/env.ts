@@ -1,3 +1,4 @@
+import { localDay } from "@hejmly/app-expenses/shared";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 
@@ -42,5 +43,11 @@ const notify = {
 
 export const useExpensesCacheEnv = (): ExpensesCacheEnv & { api: ImportApi } => {
   const qc = useQueryClient();
-  return { qc, api: expensesApi, online: () => navigator.onLine, notify };
+  return {
+    qc,
+    api: expensesApi,
+    online: () => navigator.onLine,
+    today: () => localDay(new Date()),
+    notify,
+  };
 };

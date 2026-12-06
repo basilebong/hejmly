@@ -1,5 +1,6 @@
 import {
   amountForInput,
+  type Balance,
   type CreateExpenseInput,
   type Day,
   decimalSeparatorFor,
@@ -15,7 +16,10 @@ import {
   meOf,
   minorDigits,
   monthOf,
+  monthsSentence,
   partnerOf,
+  SETTLEMENT_RETENTION_MS,
+  settleUpNotes,
   settleUpState,
   type Weights,
 } from "@hejmly/app-expenses/shared";
@@ -25,8 +29,10 @@ import {
   money,
   moneyParts,
   monthName,
+  NothingToSettle,
   SalaryForm,
-  SettleUpForm,
+  SettleForm,
+  settleUpReason,
 } from "@hejmly/app-expenses/ui";
 import { type QueryClient, useMutation, useQuery } from "@tanstack/react-query";
 import { type ReactElement, useState } from "react";
@@ -37,10 +43,13 @@ import { FormDrawer } from "@/components/FormDrawer";
 import {
   createExpenseMutation,
   type ExpensesCacheEnv,
+  monthLockLookup,
   monthQuery,
   removeExpenseMutation,
   setSalaryMutation,
   settleAllMutation,
+  settleMonthMutation,
+  unsettleMonthMutation,
   updateExpenseMutation,
 } from "./cache.ts";
 import { monthKey, OVERVIEW_KEY } from "./keys.ts";
@@ -151,6 +160,7 @@ export const ExpenseDrawer = ({
             currencyUnit={currencyUnitFor(household.currency)}
             initial={draftFor(shown, household, format)}
             weightsFor={weightsLookup(env.qc)}
+            lockOf={monthLockLookup(env.qc)}
             importedOn={
               shown.kind === "edit" && shown.expense.origin === "import"
                 ? localDay(new Date(shown.expense.createdAt))
@@ -256,6 +266,21 @@ export const SalaryDrawer = ({
   );
 };
 
+const copyAmount = async (plain: string): Promise<void> => {
+  try {
+    await navigator.clipboard.writeText(plain);
+    toast.success("Amount copied");
+  } catch {
+    toast.error(`Couldn't copy. The amount is ${plain}.`);
+  }
+};
+
+const shortMonth = (month: Month): string => monthName(month, false);
+
+const PAY_FIRST = "Hejmly doesn't move money. Pay in your banking app, then settle here.";
+
+const purgeFromNow = (): number => Date.now() + SETTLEMENT_RETENTION_MS;
+
 type SettleUpDrawerProps = {
   env: ExpensesCacheEnv;
   overview: ExpensesOverview;
@@ -264,15 +289,6 @@ type SettleUpDrawerProps = {
   onCheckAgain: () => void;
   onClose: () => void;
   onClosed: () => void;
-};
-
-const copyAmount = async (plain: string): Promise<void> => {
-  try {
-    await navigator.clipboard.writeText(plain);
-    toast.success("Amount copied");
-  } catch {
-    toast.error(`Couldn't copy. The amount is ${plain}.`);
-  }
 };
 
 export const SettleUpDrawer = ({
@@ -285,35 +301,131 @@ export const SettleUpDrawer = ({
   onClosed,
 }: SettleUpDrawerProps): ReactElement => {
   const settle = useMutation(settleAllMutation(env));
-  const state = settleUpState(overview.ledger);
+  const state = settleUpState(overview.ledger, monthOf(env.today()));
+  const title = state.kind === "nothing" ? "Nothing to settle" : "Settle up";
+  const [lastTitle, setLastTitle] = useState(title);
+  if (open && title !== lastTitle) setLastTitle(title);
+  const shownTitle = open ? title : lastTitle;
   return (
     <FormDrawer
       open={open}
-      title={state.kind === "nothing" ? "Nothing to settle" : "Settle up"}
+      title={shownTitle}
       description={
-        state.kind === "nothing"
-          ? "Months can be settled once they have ended."
-          : "Hejmly doesn't move money. Pay in your banking app, then settle the months here."
+        shownTitle === "Settle up" ? PAY_FIRST : "Months can be settled once they have ended."
       }
       onClose={onClose}
       onClosed={onClosed}
     >
-      <SettleUpForm
-        state={state}
-        household={overview}
-        balance={balance}
-        onCheckAgain={onCheckAgain}
-        onCopy={(plain) => void copyAmount(plain)}
-        onSettle={() => {
-          if (state.kind !== "ready") return;
-          settle.mutate(
-            { expected: state.balance },
-            { onSuccess: () => toast.success("Months settled") },
-          );
-          onClose();
-        }}
-        onClose={onClose}
-      />
+      {state.kind === "nothing" ? (
+        <NothingToSettle reason={settleUpReason(state)} onClose={onClose} />
+      ) : (
+        <SettleForm
+          household={overview}
+          months={state.months}
+          balance={state.balance}
+          purgeAt={purgeFromNow()}
+          notes={settleUpNotes(state, shortMonth)}
+          confirmLabel={`Settle ${monthsSentence(state.months, shortMonth)}`}
+          freshness={balance}
+          onCopy={(plain) => void copyAmount(plain)}
+          onCheckAgain={onCheckAgain}
+          onSettle={() => {
+            settle.mutate({ expected: state.balance });
+            onClose();
+          }}
+          onClose={onClose}
+        />
+      )}
     </FormDrawer>
+  );
+};
+
+type SettleMonthDrawerProps = {
+  env: ExpensesCacheEnv;
+  household: Household;
+  month: Month;
+  balance: Balance | null;
+  freshness: BalanceFreshness;
+  onCheckAgain: () => void;
+  onClose: () => void;
+  onClosed: () => void;
+};
+
+export const SettleMonthDrawer = ({
+  env,
+  household,
+  month,
+  balance,
+  freshness,
+  onCheckAgain,
+  onClose,
+  onClosed,
+}: SettleMonthDrawerProps): ReactElement => {
+  const settle = useMutation(settleMonthMutation(env));
+  const [last, setLast] = useState<Balance | null>(balance);
+  if (balance !== null && balance !== last) setLast(balance);
+  const shown = balance ?? last;
+  const name = shortMonth(month);
+  return (
+    <FormDrawer
+      open={balance !== null}
+      title={`Settle ${name}`}
+      description={PAY_FIRST}
+      onClose={onClose}
+      onClosed={onClosed}
+    >
+      {shown !== null && (
+        <SettleForm
+          household={household}
+          months={[month]}
+          balance={shown}
+          purgeAt={purgeFromNow()}
+          notes={[]}
+          confirmLabel={shown.kind === "even" ? `Mark ${name} as settled` : `Settle ${name}`}
+          freshness={freshness}
+          onCopy={(plain) => void copyAmount(plain)}
+          onCheckAgain={onCheckAgain}
+          onSettle={() => {
+            settle.mutate({ month, expected: shown });
+            onClose();
+          }}
+          onClose={onClose}
+        />
+      )}
+    </FormDrawer>
+  );
+};
+
+type UndoSettlementDrawerProps = {
+  env: ExpensesCacheEnv;
+  month: Month;
+  open: boolean;
+  onClose: () => void;
+  onClosed: () => void;
+};
+
+export const UndoSettlementDrawer = ({
+  env,
+  month,
+  open,
+  onClose,
+  onClosed,
+}: UndoSettlementDrawerProps): ReactElement => {
+  const undo = useMutation(unsettleMonthMutation(env));
+  const name = shortMonth(month);
+  return (
+    <ConfirmDrawer
+      open={open}
+      tone="neutral"
+      title={`Undo the ${name} settlement?`}
+      description={`${name} opens again so you can change it, and its balance goes back into what's open. Nothing is deleted. Settle it again when you're done.`}
+      confirmLabel="Undo settlement"
+      onConfirm={() => {
+        undo.mutate({ month });
+        onClose();
+      }}
+      onClose={onClose}
+      onClosed={onClosed}
+    />
   );
 };

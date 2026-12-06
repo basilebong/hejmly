@@ -1,12 +1,17 @@
 import {
   loadProblem,
   type Month,
+  monthEntries,
+  monthOf,
   partnerOf,
   salaryNudge,
   settleUpState,
 } from "@hejmly/app-expenses/shared";
 import {
+  ArchivedRowContent,
+  archivedRowLabel,
   BalanceCard,
+  type DockSettle,
   dockPrimaryClass,
   EmptyExpenses,
   ExpensesDock,
@@ -16,6 +21,7 @@ import {
   MonthsHeading,
   monthRowClass,
   monthRowLabel,
+  settleUpReason,
 } from "@hejmly/app-expenses/ui";
 import { FileCsvIcon, WarningCircleIcon } from "@phosphor-icons/react";
 import { useIsMutating, useQuery } from "@tanstack/react-query";
@@ -56,6 +62,7 @@ export const ExpensesScreen = (): ReactElement => {
   const opener = useRef<HTMLElement | null>(null);
   const heading = useRef<HTMLHeadingElement | null>(null);
   const nudgeId = useId();
+  const settleReasonId = useId();
 
   const openFrom = (next: Open): void => {
     opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -72,9 +79,7 @@ export const ExpensesScreen = (): ReactElement => {
       <AppFrame destination="expenses">
         <ExpensesSkeleton />
         <ExpensesDock
-          showSettle={false}
-          settleWaiting={false}
-          settleDescribedBy={null}
+          settle={{ kind: "hidden" }}
           importAction={<ImportLink label="Import" />}
           onSettleUp={() => {}}
           onAdd={() => openFrom({ kind: "expense", target: { kind: "add", date: today } })}
@@ -117,9 +122,20 @@ export const ExpensesScreen = (): ReactElement => {
   const data = overview.data;
   const { ledger } = data;
   const nudge = salaryNudge(ledger, data);
-  const settle = settleUpState(ledger);
+  const settle = settleUpState(ledger, monthOf(today));
   const empty = ledger.months.length === 0 && ledger.archived.length === 0;
   const currentYear = today.slice(0, 4);
+  const entries = monthEntries(ledger);
+  const blockedReasonShown = settle.notEnded.length + settle.waiting.length > 0;
+  const dockSettle: DockSettle = empty
+    ? { kind: "hidden" }
+    : settle.kind === "ready"
+      ? {
+          kind: "ready",
+          waiting: settle.waiting.length > 0,
+          describedBy: nudge.kind === "none" ? null : nudgeId,
+        }
+      : { kind: "blocked", describedBy: blockedReasonShown ? settleReasonId : null };
 
   return (
     <AppFrame destination="expenses">
@@ -134,28 +150,42 @@ export const ExpensesScreen = (): ReactElement => {
           <BalanceCard
             household={data}
             ledger={ledger}
+            settle={settle}
             nudge={nudge}
             nudgeId={nudgeId}
+            settleReasonId={settleReasonId}
             headingRef={heading}
             onAddSalary={(month) => openFrom({ kind: "salary", month })}
           />
-          {ledger.months.length > 0 && (
+          {entries.length > 0 && (
             <>
               <MonthsHeading />
               <ul className="divide-y divide-slate-100 border-y border-slate-100 bg-white">
-                {ledger.months.map((summary) => (
-                  <li key={summary.month}>
+                {entries.map((entry) => (
+                  <li key={entry.month}>
                     <Link
                       to="/expenses/$month"
-                      params={{ month: summary.month }}
-                      aria-label={monthRowLabel(summary, data)}
+                      params={{ month: entry.month }}
+                      aria-label={
+                        entry.kind === "month"
+                          ? monthRowLabel(entry.summary, data)
+                          : archivedRowLabel(entry.archived, data)
+                      }
                       className={monthRowClass}
                     >
-                      <MonthRowContent
-                        summary={summary}
-                        household={data}
-                        currentYear={currentYear}
-                      />
+                      {entry.kind === "month" ? (
+                        <MonthRowContent
+                          summary={entry.summary}
+                          household={data}
+                          currentYear={currentYear}
+                        />
+                      ) : (
+                        <ArchivedRowContent
+                          archived={entry.archived}
+                          household={data}
+                          currentYear={currentYear}
+                        />
+                      )}
                     </Link>
                   </li>
                 ))}
@@ -165,11 +195,13 @@ export const ExpensesScreen = (): ReactElement => {
         </div>
       )}
       <ExpensesDock
-        showSettle={!empty}
-        settleWaiting={settle.waiting.length > 0}
-        settleDescribedBy={nudge.kind === "none" ? null : nudgeId}
+        settle={dockSettle}
         importAction={<ImportLink label={empty ? "Import statement" : "Import"} />}
         onSettleUp={() => {
+          if (settle.kind === "nothing") {
+            toast.info(settleUpReason(settle));
+            return;
+          }
           void overview.refetch();
           openFrom({ kind: "settle" });
         }}

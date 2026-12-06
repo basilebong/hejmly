@@ -7,6 +7,7 @@ import {
   affectedMonths,
   amountExample,
   assignColumn,
+  candidateNote,
   checkFileSize,
   columnChoices,
   columnFor,
@@ -36,8 +37,9 @@ import {
   toggleCandidate,
   unreadReason,
   unreadSummary,
+  unselectableNote,
 } from "./import-flow.ts";
-import type { Candidate } from "./selection.ts";
+import type { Candidate, CandidateState } from "./selection.ts";
 import type { ColumnMapping } from "./statement.ts";
 
 const bytes = (text: string): Uint8Array => new TextEncoder().encode(text);
@@ -55,10 +57,10 @@ const candidate = (
   date: string,
   amount: number,
   description = "Coop",
-  duplicate = false,
+  state: CandidateState = { kind: "new" },
 ): Candidate => ({
   fingerprint: fp(c),
-  duplicate,
+  state,
   row: { kind: "debit", line: 2, date: parseDay(date), description, amount },
 });
 
@@ -482,7 +484,8 @@ describe("amount examples", () => {
 describe("picks", () => {
   const a = candidate("a", "2026-12-05", 1240);
   const b = candidate("b", "2026-12-04", 8715);
-  const dup = candidate("c", "2026-12-03", 500, "Coop", true);
+  const dup = candidate("c", "2026-12-03", 500, "Coop", { kind: "duplicate" });
+  const locked = candidate("d", "2026-11-03", 700, "Coop", { kind: "locked", lock: "settled" });
 
   test("rows start unchecked; ticking and unticking", () => {
     const on = toggleCandidate(EMPTY_PICKS, a, true);
@@ -490,9 +493,11 @@ describe("picks", () => {
     expect([...toggleCandidate(on, a, false).selected]).toEqual([]);
   });
 
-  test("already imported rows can't be ticked", () => {
+  test("already imported rows and rows in settled months can't be ticked", () => {
     expect(toggleCandidate(EMPTY_PICKS, dup, true)).toBe(EMPTY_PICKS);
     expect(splitCandidate(EMPTY_PICKS, dup, "income")).toBe(EMPTY_PICKS);
+    expect(toggleCandidate(EMPTY_PICKS, locked, true)).toBe(EMPTY_PICKS);
+    expect(splitCandidate(EMPTY_PICKS, locked, "income")).toBe(EMPTY_PICKS);
   });
 
   test("choosing a split also ticks the row", () => {
@@ -502,7 +507,7 @@ describe("picks", () => {
   });
 
   test("select all only counts importable rows", () => {
-    const group = [a, b, dup];
+    const group = [a, b, dup, locked];
     expect(groupCheckState(group, EMPTY_PICKS.selected)).toEqual({
       checked: false,
       selected: 0,
@@ -530,10 +535,29 @@ describe("picks", () => {
       b,
       "income",
     );
-    expect(splitCounts([a, b, dup], { ...p, defaultSplit: "equal" })).toEqual({
+    expect(splitCounts([a, b, dup, locked], { ...p, defaultSplit: "equal" })).toEqual({
       equal: 1,
       income: 1,
     });
+  });
+
+  test("says why a row can't be picked", () => {
+    const name = (m: string) => m;
+    expect(candidateNote(a, name)).toBeNull();
+    expect(candidateNote(dup, name)).toBe("Already imported");
+    expect(candidateNote(locked, name)).toBe("In settled 2026-11");
+    expect(
+      candidateNote(
+        candidate("e", "2026-10-03", 1, "Coop", { kind: "locked", lock: "archived" }),
+        name,
+      ),
+    ).toBe("In settled 2026-10");
+  });
+
+  test("a month with nothing to pick says why", () => {
+    expect(unselectableNote([dup])).toBe("Already imported");
+    expect(unselectableNote([locked])).toBe("Settled");
+    expect(unselectableNote([dup, locked])).toBe("Imported or settled");
   });
 
   test("paid-by line skips empty splits", () => {

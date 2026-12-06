@@ -25,6 +25,13 @@ export const longDay = (day: string): string =>
     timeZone: "UTC",
   }).format(utcDate(day));
 
+export const shortDate = (at: number, withYear = false): string =>
+  new Intl.DateTimeFormat(undefined, {
+    day: "numeric",
+    month: "short",
+    ...(withYear ? { year: "numeric" } : {}),
+  }).format(new Date(at));
+
 export const monthName = (month: Month, withYear = true): string =>
   new Intl.DateTimeFormat(undefined, {
     month: "long",

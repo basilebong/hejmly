@@ -6,6 +6,8 @@ import {
   type Expense,
   ExpenseEnvelopeSchema,
   type ExpenseId,
+  type ExpensesError,
+  ExpensesErrorSchema,
   type ExpensesOverview,
   type Fingerprint,
   type ImportInput,
@@ -29,12 +31,19 @@ import * as v from "valibot";
 export class ExpensesApiError extends Error {
   readonly status: number;
   readonly kind: string | null;
+  readonly detail: ExpensesError | null;
 
-  constructor(status: number, kind: string | null, message: string) {
+  constructor(
+    status: number,
+    kind: string | null,
+    message: string,
+    detail: ExpensesError | null = null,
+  ) {
     super(message);
     this.name = "ExpensesApiError";
     this.status = status;
     this.kind = kind;
+    this.detail = detail;
   }
 }
 
@@ -47,11 +56,13 @@ const failure = async (res: Response): Promise<ExpensesApiError> => {
     raw = null;
   }
   const parsed = v.safeParse(ErrorResponseSchema, raw);
+  const detail = v.safeParse(ExpensesErrorSchema, raw);
   return parsed.success
     ? new ExpensesApiError(
         res.status,
         parsed.output.kind,
         parsed.output.message ?? parsed.output.kind,
+        detail.success ? detail.output : null,
       )
     : new ExpensesApiError(res.status, null, `HTTP ${res.status}`);
 };

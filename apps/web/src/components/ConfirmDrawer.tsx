@@ -1,17 +1,18 @@
 import { type ReactElement, useRef } from "react";
-
 import {
   ResponsiveDialog,
   ResponsiveDialogContent,
   ResponsiveDialogDescription,
   ResponsiveDialogTitle,
 } from "@/components/ui/responsive-dialog";
+import { cn } from "@/lib/cn";
 
 type ConfirmDrawerProps = {
   open: boolean;
   title: string;
   description: string;
   confirmLabel: string;
+  tone?: "danger" | "neutral";
   onConfirm: () => void;
   onClose: () => void;
   onClosed?: () => void;
@@ -22,6 +23,7 @@ export const ConfirmDrawer = ({
   title,
   description,
   confirmLabel,
+  tone = "danger",
   onConfirm,
   onClose,
   onClosed,
@@ -63,7 +65,10 @@ export const ConfirmDrawer = ({
           <button
             type="button"
             onClick={onConfirm}
-            className="flex min-h-12 w-full items-center justify-center rounded-2xl bg-rose-600 text-base font-medium text-white transition active:scale-[0.98]"
+            className={cn(
+              "flex min-h-12 w-full items-center justify-center rounded-2xl text-base font-medium text-white transition active:scale-[0.98]",
+              tone === "danger" ? "bg-rose-600" : "bg-slate-900",
+            )}
           >
             {confirmLabel}
           </button>

@@ -6,10 +6,10 @@ Shared expenses for a household of exactly two people: a **50/50** list and a
 
 - `./shared` — isomorphic: branded `Day` / `Month` / `ExpenseId` /
   `Fingerprint`, money parsing and formatting, `dayInZone`, the ledger
-  (`computeLedger`, `summarizeMonth`, `monthSettleability`,
-  `monthUnsettleability`, `monthLock`), the CSV reader and column mapper,
-  fingerprints, import selection, form drafts, Valibot input schemas and the
-  response schemas.
+  (`computeLedger`, `deriveLedger`, `withMonthStatus`, `summarizeMonth`,
+  `monthSettleability`, `monthUnsettleability`, `monthLock`, `ledgerLocks`),
+  the CSV reader and column mapper, fingerprints, import selection, form
+  drafts, Valibot input schemas and the response schemas.
 - `./server` — Drizzle `expenses_items` / `expenses_salaries` /
   `expenses_settlements` / `expenses_household`, a service returning
   `Result<T, ExpensesError>`, Hono routes at `/api/expenses`,
@@ -46,9 +46,10 @@ Shared expenses for a household of exactly two people: a **50/50** list and a
   `floor(amount × theirSalary / total)` in BigInt, so the payer absorbs the
   sub-cent. A by-salary expense in a month missing either salary is
   **waiting**: it is not in the balance until both salaries exist. The balance
-  is `Σ owed shares` over **open** months only. `computeLedger` and
-  `summarizeMonth` are the only implementation; the web's optimistic updates
-  call them, never a copy.
+  is `Σ owed shares` over **open** months only. `summarizeMonth` and
+  `deriveLedger` (which `computeLedger` ends in) are the only implementation;
+  the web's optimistic updates call them (settling and undoing go through
+  `withMonthStatus`), never a copy.
 - **Settling is per month.** `expenses_settlements` has one row per settled
   month holding its balance (`from`/`to`/`amount`) and `total` at settling
   time. A month is settleable only if it has ended (`month <` the current
@@ -59,7 +60,11 @@ Shared expenses for a household of exactly two people: a **50/50** list and a
 - **Settled months are locked.** Every write that touches a settled or
   archived month (create, update from or to it, remove, import, salary) is
   `month_locked` (409); `lockedAmong` in the service is the one check.
-  `unsettleMonth` reopens a month only while `now < purge_at`.
+  `unsettleMonth` reopens a month only while `now < purge_at`. The web also
+  refuses these writes up front from the cached statuses: the expense form
+  rejects a date in a locked month, and import rows dated in one are shown
+  but can't be picked (`buildCandidates` marks them `locked`, and they win
+  over `duplicate`: after a purge the fingerprints are gone).
 - **Settled details are purged.** `SETTLEMENT_RETENTION_MS` (7 days) after
   settling, `purgeDue` deletes the month's `expenses_items` and
   `expenses_salaries` and sets `purged_at`. What stays is a tombstone: month,

@@ -1,23 +1,42 @@
 import { type Month, monthOf } from "./calendar.ts";
 import type { Fingerprint, FingerprintedDebit } from "./fingerprint.ts";
-import type { Split } from "./ledger.ts";
+import type { MonthLock, Split } from "./ledger.ts";
 import type { DebitRow } from "./statement.ts";
 import type { ImportRow } from "./validation.ts";
 
-export type Candidate = { fingerprint: Fingerprint; row: DebitRow; duplicate: boolean };
+export type CandidateState =
+  | { kind: "new" }
+  | { kind: "duplicate" }
+  | { kind: "locked"; lock: MonthLock };
+
+export type Candidate = { fingerprint: Fingerprint; row: DebitRow; state: CandidateState };
+
+const stateOf = (
+  row: DebitRow,
+  fingerprint: Fingerprint,
+  existing: ReadonlySet<Fingerprint>,
+  lockOf: (month: Month) => MonthLock | null,
+): CandidateState => {
+  const lock = lockOf(monthOf(row.date));
+  if (lock !== null) return { kind: "locked", lock };
+  return existing.has(fingerprint) ? { kind: "duplicate" } : { kind: "new" };
+};
 
 export const buildCandidates = (
   debits: readonly FingerprintedDebit[],
   existing: ReadonlySet<Fingerprint>,
+  lockOf: (month: Month) => MonthLock | null,
 ): Candidate[] =>
   debits.map(({ row, fingerprint }) => ({
     fingerprint,
     row,
-    duplicate: existing.has(fingerprint),
+    state: stateOf(row, fingerprint, existing, lockOf),
   }));
 
+export const isSelectable = (candidate: Candidate): boolean => candidate.state.kind === "new";
+
 const importable = (candidates: readonly Candidate[], selected: ReadonlySet<Fingerprint>) =>
-  candidates.filter((c) => !c.duplicate && selected.has(c.fingerprint));
+  candidates.filter((c) => isSelectable(c) && selected.has(c.fingerprint));
 
 export const selectionTotal = (
   candidates: readonly Candidate[],
