@@ -3,10 +3,12 @@ import { parseUserId } from "@hejmly/core/shared";
 import { parseDay, parseMonth } from "./calendar.ts";
 import { computeLedger, type LedgerExpense } from "./ledger.ts";
 import {
+  afterRemovingTransfer,
   balanceHeadline,
   defaultExpenseDay,
   diffExpense,
   loadProblem,
+  monthShareText,
   monthsSentence,
   ratioPercent,
   salaryNudge,
@@ -29,6 +31,51 @@ const household = (me = A): Household => ({
     { id: A, name: "Basile", initial: "B" },
     { id: B, name: "Anna", initial: "A" },
   ],
+});
+
+describe("afterRemovingTransfer", () => {
+  const fmt = (n: number): string => `CHF ${(n / 100).toFixed(2)}`;
+  test("states the balance that results, in whichever direction it lands", () => {
+    const sent = { from: A, to: B, amount: 82700 };
+    expect(afterRemovingTransfer(sent, { kind: "even" }, household(), fmt)).toBe(
+      "Afterwards: You owe Anna CHF 827.00.",
+    );
+    expect(
+      afterRemovingTransfer(
+        sent,
+        { kind: "owes", from: B, to: A, amount: 20000 },
+        household(),
+        fmt,
+      ),
+    ).toBe("Afterwards: You owe Anna CHF 627.00.");
+    expect(
+      afterRemovingTransfer(
+        sent,
+        { kind: "owes", from: B, to: A, amount: 82700 },
+        household(),
+        fmt,
+      ),
+    ).toBe("Afterwards you're even.");
+  });
+});
+
+describe("monthShareText", () => {
+  const fmt = (n: number): string => `CHF ${(n / 100).toFixed(2)}`;
+  test("says who covered whose share, never that anyone still owes", () => {
+    expect(monthShareText({ kind: "owes", from: A, to: B, amount: 88577 }, household(), fmt)).toBe(
+      "Anna covered CHF 885.77 of your share",
+    );
+    expect(monthShareText({ kind: "owes", from: B, to: A, amount: 500 }, household(), fmt)).toBe(
+      "You covered CHF 5.00 of Anna's share",
+    );
+    expect(monthShareText({ kind: "even" }, household(), fmt)).toBe("Each paid their share");
+    for (const text of [
+      monthShareText({ kind: "owes", from: A, to: B, amount: 1 }, household(), fmt),
+      monthShareText({ kind: "owes", from: B, to: A, amount: 1 }, household(), fmt),
+    ]) {
+      expect(text).not.toMatch(/owe/i);
+    }
+  });
 });
 
 describe("balanceHeadline", () => {

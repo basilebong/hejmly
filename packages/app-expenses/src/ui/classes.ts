@@ -1,8 +1,8 @@
 export const primaryButtonClass =
-  "flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl bg-slate-900 text-base font-medium text-white outline-none transition focus-visible:ring-2 focus-visible:ring-slate-900 focus-visible:ring-offset-2 active:scale-[0.98]";
+  "flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl bg-slate-900 text-base font-medium text-white outline-none transition focus-visible:ring-2 focus-visible:ring-slate-900 focus-visible:ring-offset-2 active:scale-[0.98] motion-reduce:active:scale-100";
 
 export const secondaryButtonClass =
-  "flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl bg-slate-100 text-base font-medium text-slate-900 outline-none transition focus-visible:ring-2 focus-visible:ring-slate-900 focus-visible:ring-offset-2 active:scale-[0.98]";
+  "flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl bg-slate-100 text-base font-medium text-slate-900 outline-none transition focus-visible:ring-2 focus-visible:ring-slate-900 focus-visible:ring-offset-2 active:scale-[0.98] motion-reduce:active:scale-100";
 
 export const ghostButtonClass =
   "flex min-h-12 w-full items-center justify-center rounded-2xl text-base text-slate-700 outline-none focus-visible:ring-2 focus-visible:ring-slate-900";

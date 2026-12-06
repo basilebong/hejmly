@@ -261,7 +261,7 @@ export const StatementPicker = ({
               placeholder="Search descriptions"
               value={query}
               onChange={(e) => onQuery(e.currentTarget.value)}
-              className="flex min-h-11 w-full rounded-xl bg-slate-100 pr-3 pl-10 text-base text-slate-900 outline-none placeholder:text-slate-500 focus:ring-2 focus:ring-slate-900"
+              className="flex min-h-11 w-full rounded-xl bg-slate-100 pr-3 pl-10 text-base text-slate-900 outline-none placeholder:text-slate-600 focus:ring-2 focus:ring-slate-900"
             />
           </label>
           {groups.length > 1 && (
@@ -363,7 +363,7 @@ const SKELETON_ROWS = [
 
 const Pulse = ({ className, width }: { className: string; width?: string }): ReactElement => (
   <div
-    className={cn("animate-pulse rounded bg-slate-100", className)}
+    className={cn("animate-pulse rounded bg-slate-100 motion-reduce:animate-none", className)}
     style={width === undefined ? undefined : { width }}
   />
 );

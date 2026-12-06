@@ -1,4 +1,5 @@
 import {
+  afterRemovingTransfer,
   amountForInput,
   type CreateExpenseInput,
   type Day,
@@ -228,14 +229,14 @@ export const SalaryDrawer = ({
     <FormDrawer
       open={month !== null}
       title={`Your ${name} salary`}
-      description={`It sets how ${name}'s by-salary costs are split.`}
+      description={`${partner.name} sees this amount. It sets how ${name}'s by-salary costs are split.`}
       onClose={onClose}
       onClosed={onClosed}
     >
       {shown === null || detail.data === undefined ? (
         <div className="space-y-3 px-5 pb-8" role="status" aria-label="Loading">
-          <div className="h-4 w-20 animate-pulse rounded bg-slate-100" />
-          <div className="h-14 w-full animate-pulse rounded-xl bg-slate-100" />
+          <div className="h-4 w-20 animate-pulse rounded bg-slate-100 motion-reduce:animate-none" />
+          <div className="h-14 w-full animate-pulse rounded-xl bg-slate-100 motion-reduce:animate-none" />
         </div>
       ) : (
         <SalaryForm
@@ -265,6 +266,7 @@ type SettleUpDrawerProps = {
   today: Day;
   open: boolean;
   balance: BalanceFreshness;
+  onCheckAgain: () => void;
   onClose: () => void;
   onClosed: () => void;
 };
@@ -284,6 +286,7 @@ export const SettleUpDrawer = ({
   today,
   open,
   balance,
+  onCheckAgain,
   onClose,
   onClosed,
 }: SettleUpDrawerProps): ReactElement => {
@@ -296,7 +299,9 @@ export const SettleUpDrawer = ({
       description={
         state.kind === "even"
           ? "Nothing to settle right now."
-          : "Hejmly doesn't move money. Make the transfer in your banking app, then record it here."
+          : state.from === overview.me
+            ? "Hejmly doesn't move money. Make the transfer in your banking app, then record it here."
+            : `Hejmly doesn't move money. When ${partnerOf(overview).name}'s transfer arrives, record it here.`
       }
       onClose={onClose}
       onClosed={onClosed}
@@ -306,6 +311,7 @@ export const SettleUpDrawer = ({
         household={overview}
         today={today}
         balance={balance}
+        onCheckAgain={onCheckAgain}
         onCopy={(plain) => void copyAmount(plain)}
         onRecord={(date) => {
           if (state.kind !== "ready") return;
@@ -369,7 +375,7 @@ export const HistoryDrawer = ({
         description={
           confirming === null
             ? ""
-            : `The balance goes back up by ${money(confirming.amount, overview.currency)}. Use this only if it was recorded by mistake.`
+            : `${afterRemovingTransfer(confirming, overview.ledger.balance, overview, (n) => money(n, overview.currency))} Use this only if it was recorded by mistake.`
         }
         confirmLabel="Remove settle-up"
         onConfirm={() => {

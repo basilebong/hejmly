@@ -8,6 +8,7 @@ import {
   isPendingExpenseId,
   type MonthDetail,
   meOf,
+  monthShareText,
   partnerOf,
   ratioPercent,
   type Salary,
@@ -31,13 +32,7 @@ export const MonthHeader = ({
 }): ReactElement => {
   const { summary } = detail;
   const waiting = summary.waitingTotal > 0 ? waitingLabel(summary.weights, detail) : null;
-  const partner = partnerOf(detail).name;
-  const net =
-    summary.balance.kind === "even"
-      ? "Even"
-      : summary.balance.from === detail.me
-        ? `You owe ${partner} ${money(summary.balance.amount, detail.currency)}`
-        : `${partner} owes you ${money(summary.balance.amount, detail.currency)}`;
+  const net = monthShareText(summary.balance, detail, (n) => money(n, detail.currency));
   const count = detail.expenses.length;
   return (
     <header className="shrink-0 bg-white pt-[env(safe-area-inset-top)] pb-3">
@@ -53,13 +48,15 @@ export const MonthHeader = ({
           {count === 1 ? "1 expense" : `${count} expenses`} ·{" "}
           {money(summary.total, detail.currency)}
         </p>
-        <div className="mt-3 flex items-center justify-between gap-3 rounded-xl bg-slate-50 px-3.5 py-2.5">
-          <span className="text-sm text-slate-600">Month net</span>
+        <div className="mt-3 rounded-xl bg-slate-50 px-3.5 py-2.5">
           {waiting === null ? (
-            <span className="text-sm font-semibold text-slate-900 tabular-nums">{net}</span>
+            <p className="text-sm font-semibold text-slate-900 tabular-nums">{net}</p>
           ) : (
             <WaitingBadge label={waiting} />
           )}
+          <p className="mt-1 text-[13px] text-slate-600">
+            Settle-ups count toward the overall balance, not a single month.
+          </p>
         </div>
       </div>
     </header>
@@ -289,14 +286,14 @@ export const Fab = ({
     onClick={onClick}
     aria-label={label}
     aria-haspopup="dialog"
-    className="fixed right-4 bottom-[calc(env(safe-area-inset-bottom)+6rem)] flex size-14 items-center justify-center rounded-full bg-slate-900 text-white shadow-lg shadow-slate-900/25 transition outline-none focus-visible:ring-2 focus-visible:ring-slate-900 focus-visible:ring-offset-2 active:scale-95"
+    className="fixed right-4 bottom-[calc(env(safe-area-inset-bottom)+6rem)] flex size-14 items-center justify-center rounded-full bg-slate-900 text-white shadow-lg shadow-slate-900/25 transition outline-none focus-visible:ring-2 focus-visible:ring-slate-900 focus-visible:ring-offset-2 active:scale-95 motion-reduce:active:scale-100"
   >
     <PlusIcon size={22} weight="bold" />
   </button>
 );
 
 const Pulse = ({ className }: { className: string }): ReactElement => (
-  <div className={cn("animate-pulse rounded bg-slate-100", className)} />
+  <div className={cn("animate-pulse rounded bg-slate-100 motion-reduce:animate-none", className)} />
 );
 
 export const ExpensesSkeleton = (): ReactElement => (
@@ -333,7 +330,7 @@ export const MonthSkeleton = (): ReactElement => (
       <Pulse className="mt-2 h-4 w-48" />
       <Pulse className="mt-3 h-10 w-full rounded-xl" />
     </div>
-    <div className={cn(cardClass, "h-32 animate-pulse bg-slate-100")} />
+    <div className={cn(cardClass, "h-32 animate-pulse bg-slate-100 motion-reduce:animate-none")} />
     <div className="mt-6 divide-y divide-slate-100 border-y border-slate-100 bg-white">
       {["a", "b", "c", "d", "e"].map((k) => (
         <div key={k} className="flex min-h-16 items-center gap-3 px-5">

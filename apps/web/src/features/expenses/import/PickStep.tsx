@@ -62,7 +62,7 @@ const StepProblem = ({
     <button
       type="button"
       onClick={onRetry}
-      className="flex min-h-11 items-center justify-center rounded-2xl bg-slate-900 px-6 text-base font-medium text-white transition active:scale-[0.98]"
+      className="flex min-h-11 items-center justify-center rounded-2xl bg-slate-900 px-6 text-base font-medium text-white transition active:scale-[0.98] motion-reduce:active:scale-100"
     >
       Try again
     </button>

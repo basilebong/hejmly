@@ -17,6 +17,7 @@ import {
   type Ledger,
   type Month,
   type MonthSummary,
+  monthShareText,
   partnerOf,
   ratioPercent,
   type SalaryNudge,
@@ -247,14 +248,8 @@ export const BalanceCard = ({
   );
 };
 
-const monthNet = (summary: MonthSummary, household: Household): string => {
-  if (summary.balance.kind === "even") return "Even";
-  const partner = partnerOf(household).name;
-  const amount = money(summary.balance.amount, household.currency);
-  return summary.balance.from === household.me
-    ? `You owe ${partner} ${amount}`
-    : `${partner} owes you ${amount}`;
-};
+const monthNet = (summary: MonthSummary, household: Household): string =>
+  monthShareText(summary.balance, household, (n) => money(n, household.currency));
 
 const monthWaiting = (summary: MonthSummary, household: Household): string | null =>
   summary.waitingTotal > 0 ? waitingLabel(summary.weights, household) : null;
@@ -326,10 +321,10 @@ export const MonthsHeading = (): ReactElement => (
 );
 
 const dockSecondary =
-  "flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl bg-slate-100 text-base font-medium text-slate-900 outline-none transition focus-visible:ring-2 focus-visible:ring-slate-900 focus-visible:ring-offset-2 active:scale-[0.98]";
+  "flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl bg-slate-100 text-base font-medium text-slate-900 outline-none transition focus-visible:ring-2 focus-visible:ring-slate-900 focus-visible:ring-offset-2 active:scale-[0.98] motion-reduce:active:scale-100";
 
 export const dockPrimaryClass =
-  "flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl bg-slate-900 text-base font-medium text-white outline-none transition focus-visible:ring-2 focus-visible:ring-slate-900 focus-visible:ring-offset-2 active:scale-[0.98]";
+  "flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl bg-slate-900 text-base font-medium text-white outline-none transition focus-visible:ring-2 focus-visible:ring-slate-900 focus-visible:ring-offset-2 active:scale-[0.98] motion-reduce:active:scale-100";
 
 export const ExpensesDock = ({
   showSettle,
@@ -374,7 +369,7 @@ export const ExpensesDock = ({
       onClick={onAdd}
       aria-label="Add expense"
       aria-haspopup="dialog"
-      className="grid size-12 place-items-center rounded-2xl bg-slate-100 text-slate-900 transition outline-none focus-visible:ring-2 focus-visible:ring-slate-900 focus-visible:ring-offset-2 active:scale-95"
+      className="grid size-12 place-items-center rounded-2xl bg-slate-100 text-slate-900 transition outline-none focus-visible:ring-2 focus-visible:ring-slate-900 focus-visible:ring-offset-2 active:scale-95 motion-reduce:active:scale-100"
     >
       <PlusIcon size={22} weight="bold" />
     </button>
@@ -389,7 +384,7 @@ export const EmptyExpenses = (): ReactElement => (
       </div>
       <h2 className="text-center text-lg font-semibold text-slate-900">No shared expenses yet</h2>
       <p className="mt-1 text-center text-sm leading-relaxed text-slate-600">
-        Import a bank statement or add one by hand. Each expense goes in one of two lists:
+        Import a bank statement or add an expense by hand. Each expense goes in one of two lists:
       </p>
       <dl className="mt-5 space-y-3">
         <div className="rounded-2xl bg-slate-50 px-4 py-3">
@@ -401,7 +396,8 @@ export const EmptyExpenses = (): ReactElement => (
         <div className="rounded-2xl bg-slate-50 px-4 py-3">
           <dt className="text-[15px] font-semibold text-slate-900">By salary</dt>
           <dd className="mt-0.5 text-sm leading-snug text-slate-600">
-            Monthly costs like rent. Split by what each of you earned that month.
+            Monthly costs like rent. Split by what each of you earned that month. Each of you adds
+            your own salary, and you both see both.
           </dd>
         </div>
       </dl>

@@ -495,8 +495,7 @@ export const SalaryForm = ({
           </div>
         )}
         <p className="mt-3 text-[13px] leading-relaxed text-slate-600">
-          {partner.name} can see it. Use the same kind of figure every month, for example take-home
-          pay.
+          Use the same kind of figure every month, for example take-home pay.
         </p>
       </div>
     </FormShell>
@@ -509,17 +508,18 @@ export type SettleUpFormProps = {
   today: Day;
   onCopy: (plain: string) => void;
   balance: BalanceFreshness;
+  onCheckAgain: () => void;
   onRecord: (date: Day) => void;
   onClose: () => void;
 };
 
 export type BalanceFreshness = "fresh" | "checking" | "unchecked";
 
-const recordLabel = (balance: BalanceFreshness): string =>
+const balanceStatus = (balance: BalanceFreshness): string =>
   match(balance)
-    .with("fresh", () => "Record settle-up")
+    .with("fresh", () => "")
     .with("checking", () => "Checking the balance…")
-    .with("unchecked", () => "Couldn't check the balance")
+    .with("unchecked", () => "Couldn't check the balance. Check again before you pay.")
     .exhaustive();
 
 const waitingNote = (waiting: readonly Month[]): string | null =>
@@ -537,6 +537,7 @@ export const SettleUpForm = ({
   household,
   today,
   balance,
+  onCheckAgain,
   onCopy,
   onRecord,
   onClose,
@@ -579,20 +580,34 @@ export const SettleUpForm = ({
           }}
           footer={
             <>
-              <button
-                type="submit"
-                disabled={balance !== "fresh"}
-                className={cn(primaryButtonClass, "disabled:opacity-60")}
-              >
-                {recordLabel(balance)}
-              </button>
+              {balance === "unchecked" ? (
+                <button type="button" onClick={onCheckAgain} className={primaryButtonClass}>
+                  Check again
+                </button>
+              ) : (
+                <button
+                  type="submit"
+                  disabled={balance !== "fresh"}
+                  className={cn(primaryButtonClass, "disabled:opacity-60")}
+                >
+                  {balance === "fresh" ? "Record settle-up" : "Checking the balance…"}
+                </button>
+              )}
               <button type="button" onClick={onClose} className={ghostButtonClass}>
                 Cancel
               </button>
             </>
           }
         >
-          <div className="rounded-2xl bg-slate-50 px-4 pt-4 pb-2 text-center">
+          <p role="status" className="sr-only">
+            {balanceStatus(balance)}
+          </p>
+          <div
+            className={cn(
+              "rounded-2xl bg-slate-50 px-4 pt-4 pb-2 text-center transition-opacity motion-reduce:transition-none",
+              balance !== "fresh" && "opacity-50",
+            )}
+          >
             <div className="flex items-center justify-center gap-3" aria-hidden="true">
               {payer !== undefined && <Avatar person={payer} size={40} decorative />}
               <ArrowRightIcon size={20} weight="bold" className="text-slate-500" />
@@ -606,6 +621,7 @@ export const SettleUpForm = ({
             </div>
             <button
               type="button"
+              disabled={balance !== "fresh"}
               onClick={() => onCopy(plainForCopy(s.amount, household.currency))}
               className="mx-auto mt-1.5 flex min-h-11 items-center gap-1.5 rounded-full px-3 text-[15px] font-medium text-slate-700 outline-none focus-visible:ring-2 focus-visible:ring-slate-900 active:bg-slate-200"
             >

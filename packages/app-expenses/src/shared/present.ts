@@ -3,8 +3,10 @@ import { match } from "ts-pattern";
 import { type Day, dayFromParts, type Month, monthOf } from "./calendar.ts";
 import {
   type Balance,
+  balanceWithTransfer,
   type Ledger,
   type LedgerExpense,
+  type LedgerTransfer,
   type Pair,
   shareOf,
   type Weights,
@@ -29,6 +31,33 @@ const nameOf = (id: UserId, household: Household): string =>
 export type BalanceHeadline =
   | { kind: "even"; text: string }
   | { kind: "owes"; text: string; debtor: UserId; amount: number };
+
+export const afterRemovingTransfer = (
+  transfer: LedgerTransfer,
+  balance: Balance,
+  household: Household,
+  format: (minor: number) => string,
+): string => {
+  const after = balanceWithTransfer(pairOf(household), balance, transfer, "remove");
+  const headline = balanceHeadline(after, household);
+  return headline.kind === "even"
+    ? "Afterwards you're even."
+    : `Afterwards: ${headline.text} ${format(headline.amount)}.`;
+};
+
+export const monthShareText = (
+  balance: Balance,
+  household: Household,
+  format: (minor: number) => string,
+): string =>
+  match(balance)
+    .with({ kind: "even" }, () => "Each paid their share")
+    .with({ kind: "owes" }, (b) =>
+      b.from === household.me
+        ? `${nameOf(b.to, household)} covered ${format(b.amount)} of your share`
+        : `You covered ${format(b.amount)} of ${nameOf(b.from, household)}'s share`,
+    )
+    .exhaustive();
 
 export const balanceHeadline = (balance: Balance, household: Household): BalanceHeadline =>
   match(balance)

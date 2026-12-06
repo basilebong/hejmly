@@ -58,8 +58,8 @@ const Problem = ({
       <BackLink />
     </div>
     <div className="flex flex-1 flex-col items-center justify-center gap-4 px-8 text-center">
-      <WarningCircleIcon size={40} weight="fill" className="text-slate-300" />
-      <div>
+      <WarningCircleIcon size={40} weight="fill" className="text-slate-300" aria-hidden="true" />
+      <div role="alert">
         <p className="text-base font-medium text-slate-900">{title}</p>
         <p className="mt-1 text-sm text-slate-500">{hint}</p>
       </div>
@@ -67,7 +67,7 @@ const Problem = ({
         <button
           type="button"
           onClick={onRetry}
-          className="flex min-h-11 items-center justify-center rounded-2xl bg-slate-900 px-6 text-base font-medium text-white transition active:scale-[0.98]"
+          className="flex min-h-11 items-center justify-center rounded-2xl bg-slate-900 px-6 text-base font-medium text-white transition active:scale-[0.98] motion-reduce:active:scale-100"
         >
           Try again
         </button>

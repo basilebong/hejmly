@@ -115,7 +115,13 @@ export const ImportBar = ({
         aria-disabled={inactive || busy ? true : undefined}
         className={cn(primaryButtonClass, "md:w-auto md:px-6", inactive && "opacity-50")}
       >
-        {busy && <ArrowsClockwiseIcon size={18} weight="bold" className="animate-spin" />}
+        {busy && (
+          <ArrowsClockwiseIcon
+            size={18}
+            weight="bold"
+            className="animate-spin motion-reduce:animate-none"
+          />
+        )}
         {label}
       </button>
     </div>

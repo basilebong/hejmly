@@ -306,7 +306,7 @@ export const createTransferMutation = (env: ExpensesCacheEnv) =>
       );
       return context;
     },
-    onError: failureHandler(env, "Couldn't record the transfer. Try again."),
+    onError: failureHandler(env, "Couldn't record the settle-up. Try again."),
     onSettled: () => refreshAfterSettle(env.qc),
   });
 
@@ -338,7 +338,7 @@ export const removeTransferMutation = (env: ExpensesCacheEnv) =>
       });
       return context;
     },
-    onError: failureHandler(env, "Couldn't remove the transfer. Try again."),
+    onError: failureHandler(env, "Couldn't remove the settle-up. Try again."),
     onSettled: () => refreshAfterSettle(env.qc),
   });
 
