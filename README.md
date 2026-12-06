@@ -6,13 +6,15 @@
   <img src="docs/thumbnail.png" alt="Hejmly recipes screen" width="520">
 </p>
 
-<p align="center">Your family's groceries, recipes and to-dos in one private app you own, and that Claude can manage for you.</p>
+<p align="center">Your family's groceries, recipes, to-dos and shared expenses in one private app you own, and that Claude can manage for you.</p>
 
 - **Groceries, recipes and to-do projects** for the whole household, synced across everyone's phones
+- **Shared expenses for a couple**: a 50/50 list and a by-salary list split by each month's
+  salaries, settle-ups, and bank-statement CSV import that reads the file on your device
 - **Installs like a native app** and keeps working offline (PWA)
 - **Claude built in**: a secure MCP server lets you manage your lists, recipes and tasks by chat
 - **Private by design**: runs on your own server, sign-in limited to your family
-- **One login** for a growing set of small family apps (grocery, recipes and todo today)
+- **One login** for a growing set of small family apps (grocery, recipes, todo and expenses today)
 
 Under the hood: a single Bun process in one Docker image, deployed behind a
 reverse proxy like Caddy. You own the deployment and the data.
@@ -62,6 +64,7 @@ onehouse/
 │   │       ├── server/              # Drizzle schema, Hono routes, services
 │   │       ├── tools/               # MCP tool definitions
 │   │       └── ui/                  # React components reused across entry points
+│   ├── app-expenses/                # Shared expenses for two; same four-subpath structure
 │   ├── app-recipes/                 # Recipes; same four-subpath structure
 │   └── app-todo/                    # To-do projects and their tasks; same structure
 ├── drizzle/                         # Generated migrations (committed)
@@ -224,6 +227,12 @@ Recipes tools: `recipes__list`, `recipes__add`, `recipes__get`, `recipes__update
 Todo tools: `todo__list_projects`, `todo__add_project`, `todo__update_project`,
 `todo__remove_project`, `todo__list_tasks`, `todo__add_task`, `todo__complete_task`,
 `todo__reopen_task`, `todo__update_task`, `todo__remove_task`.
+
+Expenses tools: `expenses__get_overview`, `expenses__get_month`, `expenses__add_expense`,
+`expenses__update_expense`, `expenses__remove_expense`, `expenses__set_my_salary`,
+`expenses__record_transfer`, `expenses__remove_transfer`. Salaries are only ever shown to
+Claude as percentages, Claude can only set the caller's own salary, and there is no import
+tool: statements are imported in the app, on your device.
 
 ### Test locally with the MCP Inspector
 

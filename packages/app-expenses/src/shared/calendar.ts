@@ -21,6 +21,10 @@ export const DaySchema = v.pipe(
 );
 export type Day = v.InferOutput<typeof DaySchema>;
 export const parseDay = (raw: unknown): Day => v.parse(DaySchema, raw);
+export const tryParseDay = (raw: unknown): Day | null => {
+  const parsed = v.safeParse(DaySchema, raw);
+  return parsed.success ? parsed.output : null;
+};
 
 export const MonthSchema = v.pipe(
   v.string(),

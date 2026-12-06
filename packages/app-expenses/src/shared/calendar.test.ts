@@ -8,6 +8,7 @@ import {
   parseDay,
   parseMonth,
   previousMonth,
+  tryParseDay,
 } from "./calendar.ts";
 
 describe("DaySchema", () => {
@@ -49,5 +50,13 @@ describe("month helpers", () => {
 
   test("localDay uses the local calendar", () => {
     expect(localDay(new Date(2026, 0, 5, 23, 59))).toBe(parseDay("2026-01-05"));
+  });
+});
+
+describe("tryParseDay", () => {
+  test("a real calendar day or null, never a throw", () => {
+    expect(tryParseDay("2026-11-03")).toBe(parseDay("2026-11-03"));
+    expect(tryParseDay("2026-02-30")).toBeNull();
+    expect(tryParseDay("")).toBeNull();
   });
 });

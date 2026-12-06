@@ -5,11 +5,13 @@ import { computeLedger, type LedgerExpense } from "./ledger.ts";
 import {
   balanceHeadline,
   defaultExpenseDay,
+  diffExpense,
   monthsSentence,
   ratioPercent,
   salaryNudge,
   settleUpState,
   shareLine,
+  splitHelp,
   waitingLabel,
 } from "./present.ts";
 import type { Household } from "./types.ts";
@@ -198,5 +200,64 @@ describe("monthsSentence", () => {
     expect(monthsSentence([NOV], name)).toBe("2026-11");
     expect(monthsSentence([OCT, NOV], name)).toBe("2026-10 and 2026-11");
     expect(monthsSentence([OCT, NOV, parseMonth("2026-12")], name)).toBe("3 months");
+  });
+});
+
+describe("diffExpense", () => {
+  const before = {
+    date: parseDay("2026-11-03"),
+    description: "Sofa",
+    amount: 10000,
+    paidBy: A,
+    split: "equal",
+  } as const;
+
+  test("only the fields that changed; null when nothing did", () => {
+    expect(diffExpense(before, { ...before })).toBeNull();
+    expect(diffExpense(before, { ...before, amount: 9000, split: "income" })).toEqual({
+      amount: 9000,
+      split: "income",
+    });
+    expect(diffExpense(before, { ...before, date: parseDay("2026-10-31"), paidBy: B })).toEqual({
+      date: parseDay("2026-10-31"),
+      paidBy: B,
+    });
+  });
+});
+
+describe("splitHelp", () => {
+  const fmt = (n: number) => `#${n}`;
+  const ready = { kind: "ready", salaries: [6000, 4000] } as const;
+  const base = { amount: 1000, paidBy: A, month: NOV, weights: ready } as const;
+
+  test("50/50 names the non-payer's half", () => {
+    expect(splitHelp({ ...base, split: "equal" }, household(), fmt)).toBe(
+      "Each pays half. Anna's share: #500",
+    );
+    expect(splitHelp({ ...base, split: "equal", paidBy: B }, household(), fmt)).toBe(
+      "Each pays half. Your share: #500",
+    );
+    expect(splitHelp({ ...base, split: "equal", amount: null }, household(), fmt)).toBe(
+      "Each pays half.",
+    );
+  });
+
+  test("by salary shows the month's ratio and the share, or says it's waiting", () => {
+    expect(splitHelp({ ...base, split: "income" }, household(), fmt)).toBe(
+      "Split by this month's salaries (60 / 40). Anna's share: #400",
+    );
+    expect(splitHelp({ ...base, split: "income", amount: null }, household(), fmt)).toBe(
+      "Split by this month's salaries (60 / 40).",
+    );
+    expect(
+      splitHelp(
+        { ...base, split: "income", weights: { kind: "missing", missing: [B] } },
+        household(),
+        fmt,
+      ),
+    ).toBe("This month's salaries aren't in yet. The share is worked out once they are.");
+    expect(splitHelp({ ...base, split: "income", weights: null }, household(), fmt)).toBe(
+      "Split by that month's salaries, once both are in.",
+    );
   });
 });

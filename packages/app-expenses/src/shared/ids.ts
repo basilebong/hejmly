@@ -19,3 +19,10 @@ export const TransferIdSchema = v.pipe(
 );
 export type TransferId = v.InferOutput<typeof TransferIdSchema>;
 export const parseTransferId = (raw: unknown): TransferId => v.parse(TransferIdSchema, raw);
+
+const PENDING_PREFIX = "tmp_";
+
+export const pendingExpenseId = (key: string): ExpenseId =>
+  parseExpenseId(`${PENDING_PREFIX}${key}`);
+
+export const isPendingExpenseId = (id: ExpenseId): boolean => id.startsWith(PENDING_PREFIX);

@@ -11,7 +11,7 @@ import {
   type MonthDetail,
   monthOf,
   type Pair,
-  parseExpenseId,
+  pendingExpenseId,
   type Salary,
   summarizeMonth,
   type Transfer,
@@ -164,7 +164,7 @@ export const createExpenseMutation = (env: ExpensesCacheEnv) =>
         const now = Date.now();
         const temp: Expense = {
           ...input,
-          id: parseExpenseId(`tmp_${key}`),
+          id: pendingExpenseId(key),
           origin: "manual",
           createdBy: { kind: "user", ...me },
           createdAt: now,
@@ -177,7 +177,7 @@ export const createExpenseMutation = (env: ExpensesCacheEnv) =>
     onSuccess: (created, { key }) => {
       updateMonth(env.qc, monthOf(created.date), (d) =>
         withExpenses(d, [
-          ...d.expenses.filter((e) => e.id !== `tmp_${key}` && e.id !== created.id),
+          ...d.expenses.filter((e) => e.id !== pendingExpenseId(key) && e.id !== created.id),
           created,
         ]),
       );

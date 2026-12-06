@@ -10,6 +10,7 @@ import {
   type Weights,
 } from "./ledger.ts";
 import type { Household, Partner } from "./types.ts";
+import type { CreateExpenseInput, UpdateExpenseInput } from "./validation.ts";
 
 export const pairOf = (household: Household): Pair => [
   household.partners[0].id,
@@ -155,4 +156,58 @@ export const monthsSentence = (months: readonly Month[], name: (m: Month) => str
   if (months.length === 1) return name(first);
   if (months.length === 2 && second !== undefined) return `${name(first)} and ${name(second)}`;
   return `${months.length} months`;
+};
+
+export const diffExpense = (
+  before: CreateExpenseInput,
+  after: CreateExpenseInput,
+): UpdateExpenseInput | null => {
+  const patch: UpdateExpenseInput = {
+    ...(after.date !== before.date ? { date: after.date } : {}),
+    ...(after.description !== before.description ? { description: after.description } : {}),
+    ...(after.amount !== before.amount ? { amount: after.amount } : {}),
+    ...(after.paidBy !== before.paidBy ? { paidBy: after.paidBy } : {}),
+    ...(after.split !== before.split ? { split: after.split } : {}),
+  };
+  return Object.keys(patch).length === 0 ? null : patch;
+};
+
+export type SplitHelpInput = {
+  amount: number | null;
+  paidBy: UserId | null;
+  split: "equal" | "income";
+  month: Month | null;
+  weights: Weights | null;
+};
+
+export const splitHelp = (
+  input: SplitHelpInput,
+  household: Household,
+  format: (minor: number) => string,
+): string => {
+  const shareText = (debtor: UserId, amount: number) =>
+    debtor === household.me
+      ? `Your share: ${format(amount)}`
+      : `${nameOf(debtor, household)}'s share: ${format(amount)}`;
+  const owed = (weights: Weights): string | null => {
+    if (input.amount === null || input.paidBy === null || input.month === null) return null;
+    const share = shareOf(
+      { amount: input.amount, paidBy: input.paidBy, split: input.split, month: input.month },
+      pairOf(household),
+      weights,
+    );
+    return share.kind === "owed" ? shareText(share.debtor, share.amount) : null;
+  };
+  if (input.split === "equal") {
+    const share = owed({ kind: "no_income" });
+    return share === null ? "Each pays half." : `Each pays half. ${share}`;
+  }
+  if (input.weights === null) return "Split by that month's salaries, once both are in.";
+  if (input.weights.kind !== "ready") {
+    return "This month's salaries aren't in yet. The share is worked out once they are.";
+  }
+  const ratio = ratioPercent(input.weights, household);
+  const head = `Split by this month's salaries${ratio === null ? "" : ` (${ratio.mine} / ${ratio.theirs})`}.`;
+  const share = owed(input.weights);
+  return share === null ? head : `${head} ${share}`;
 };
