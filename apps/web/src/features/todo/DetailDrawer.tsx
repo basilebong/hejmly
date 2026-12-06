@@ -1,9 +1,8 @@
 import type { DetailTitleProps } from "@hejmly/app-todo/ui";
 import { type ReactElement, type ReactNode, type RefObject, useRef } from "react";
-
+import { DRAWER_HEIGHT } from "@/components/FormDrawer";
 import { Drawer, DrawerContent, DrawerDescription, DrawerTitle } from "@/components/ui/drawer";
 import { cn } from "@/lib/cn";
-import { DRAWER_HEIGHT } from "./FormDrawer.tsx";
 
 type DetailDrawerProps = {
   open: boolean;

@@ -21,9 +21,9 @@ import { Link } from "@tanstack/react-router";
 import { type ReactElement, useState } from "react";
 
 import { BottomNav } from "@/components/BottomNav";
+import { FormDrawer } from "@/components/FormDrawer";
 import { createProjectMutation, projectsQuery } from "./cache.ts";
 import { useTodoCacheEnv } from "./env.ts";
-import { FormDrawer } from "./FormDrawer.tsx";
 import { CREATE_PROJECT_KEY, PROJECTS_QUERY_KEY } from "./keys.ts";
 import { useLocalRowStates } from "./mutation-state.ts";
 
