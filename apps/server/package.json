@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "@hejmly/core": "workspace:*",
+    "@hejmly/app-expenses": "workspace:*",
     "@hejmly/app-grocery": "workspace:*",
     "@hejmly/app-recipes": "workspace:*",
     "@hejmly/app-todo": "workspace:*",

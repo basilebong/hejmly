@@ -1,6 +1,7 @@
 export { and, asc, desc, eq, isNotNull, isNull, lt, lte, relations, sql } from "drizzle-orm";
 export {
   alias,
+  check,
   index,
   integer,
   primaryKey,

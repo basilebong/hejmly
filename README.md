@@ -163,6 +163,10 @@ HEJMLY_ALLOWED_EMAILS=basile@example.com,partner@example.com
 # Household time zone (IANA). Task reminders go out at 8:00 here. Default UTC.
 HEJMLY_TIMEZONE=Europe/Berlin
 
+# Household currency (ISO 4217) for the Expenses app. Default EUR.
+# Set it before the first expense: amounts are stored in its minor unit.
+HEJMLY_CURRENCY=CHF
+
 # Public Host the MCP endpoint is reached at (DNS-rebinding allowlist). The
 # server also allows the BETTER_AUTH_URL host + localhost:$PORT automatically,
 # so local dev needs no change. In prod set it to your domain.

@@ -6,6 +6,7 @@
     { "path": "./packages/app-grocery" },
     { "path": "./packages/app-recipes" },
     { "path": "./packages/app-todo" },
+    { "path": "./packages/app-expenses" },
     { "path": "./apps/server" },
     { "path": "./apps/web" },
     { "path": "./apps/web/tsconfig.test.json" },

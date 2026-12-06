@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { createExpensesService } from "@hejmly/app-expenses/server";
 import type { CleanupScheduler, GroceryAnnouncer } from "@hejmly/app-grocery/server";
 import { createGroceryService } from "@hejmly/app-grocery/server";
 import { createRecipeService } from "@hejmly/app-recipes/server";
@@ -118,6 +119,12 @@ const withMcpServer = async (
             staticRoot: "/nonexistent/hejmly-web-dist",
             audit: createAuditRecorder(db),
             assistants: { service: createAssistantsService(db) },
+            expenses: {
+              service: createExpensesService(db, {
+                isMember: current.membership.allowsEmail,
+                currency: "CHF",
+              }),
+            },
             grocery: {
               service: createGroceryService(db),
               cleanup: noopCleanup,

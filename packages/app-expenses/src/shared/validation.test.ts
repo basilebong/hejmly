@@ -1,0 +1,112 @@
+import { describe, expect, test } from "bun:test";
+import * as v from "valibot";
+import {
+  CreateExpenseInputSchema,
+  CreateTransferInputSchema,
+  DescriptionSchema,
+  FingerprintLookupInputSchema,
+  ImportInputSchema,
+  MAX_IMPORT_ROWS,
+  SalaryInputSchema,
+  UpdateExpenseInputSchema,
+} from "./validation.ts";
+
+const FP = "a".repeat(64);
+const FP2 = "b".repeat(64);
+
+const expense = {
+  date: "2026-11-03",
+  description: "IKEA sofa",
+  amount: 129900,
+  paidBy: "u_a",
+  split: "equal",
+};
+
+describe("DescriptionSchema", () => {
+  test("cleans the text the same way on every boundary", () => {
+    expect(v.parse(DescriptionSchema, "  IKEA‮  sofa ")).toBe("IKEA sofa");
+  });
+
+  test("refuses blanks and anything longer than 200 characters after cleaning", () => {
+    expect(v.is(DescriptionSchema, " ​ ")).toBe(false);
+    expect(v.is(DescriptionSchema, "x".repeat(201))).toBe(false);
+    expect(v.is(DescriptionSchema, "x".repeat(5000))).toBe(false);
+  });
+});
+
+describe("CreateExpenseInputSchema", () => {
+  test("accepts a well-formed expense", () => {
+    expect(v.is(CreateExpenseInputSchema, expense)).toBe(true);
+  });
+
+  test("refuses zero, negative, fractional and string amounts", () => {
+    for (const amount of [0, -1, 1.5, "100"]) {
+      expect(v.is(CreateExpenseInputSchema, { ...expense, amount })).toBe(false);
+    }
+  });
+
+  test("refuses unknown splits, impossible dates and dates outside 2000-2099", () => {
+    expect(v.is(CreateExpenseInputSchema, { ...expense, split: "thirds" })).toBe(false);
+    expect(v.is(CreateExpenseInputSchema, { ...expense, date: "2026-02-30" })).toBe(false);
+    expect(v.is(CreateExpenseInputSchema, { ...expense, date: "1999-12-31" })).toBe(false);
+    expect(v.is(CreateExpenseInputSchema, { ...expense, date: "2100-01-01" })).toBe(false);
+  });
+});
+
+describe("UpdateExpenseInputSchema", () => {
+  test("needs at least one field", () => {
+    expect(v.is(UpdateExpenseInputSchema, {})).toBe(false);
+    expect(v.is(UpdateExpenseInputSchema, { split: "income" })).toBe(true);
+  });
+});
+
+describe("ImportInputSchema", () => {
+  const row = {
+    date: "2026-11-03",
+    description: "Coop",
+    amount: 1250,
+    split: "income",
+    fingerprint: FP,
+  };
+
+  test("accepts selected rows", () => {
+    expect(
+      v.is(ImportInputSchema, { paidBy: "u_a", rows: [row, { ...row, fingerprint: FP2 }] }),
+    ).toBe(true);
+  });
+
+  test("refuses an empty selection, too many rows and duplicate fingerprints", () => {
+    expect(v.is(ImportInputSchema, { paidBy: "u_a", rows: [] })).toBe(false);
+    const many = Array.from({ length: MAX_IMPORT_ROWS + 1 }, () => row);
+    expect(v.is(ImportInputSchema, { paidBy: "u_a", rows: many })).toBe(false);
+    expect(v.is(ImportInputSchema, { paidBy: "u_a", rows: [row, row] })).toBe(false);
+  });
+
+  test("refuses malformed fingerprints", () => {
+    expect(
+      v.is(ImportInputSchema, { paidBy: "u_a", rows: [{ ...row, fingerprint: "A".repeat(64) }] }),
+    ).toBe(false);
+  });
+});
+
+describe("FingerprintLookupInputSchema", () => {
+  test("bounded list of fingerprints", () => {
+    expect(v.is(FingerprintLookupInputSchema, { paidBy: "u_a", fingerprints: [FP] })).toBe(true);
+    expect(v.is(FingerprintLookupInputSchema, { paidBy: "u_a", fingerprints: ["x"] })).toBe(false);
+  });
+});
+
+describe("SalaryInputSchema", () => {
+  test("zero is a valid salary; negatives are not", () => {
+    expect(v.is(SalaryInputSchema, { amount: 0 })).toBe(true);
+    expect(v.is(SalaryInputSchema, { amount: -1 })).toBe(false);
+  });
+});
+
+describe("CreateTransferInputSchema", () => {
+  test("from and to must differ", () => {
+    const t = { date: "2026-11-30", from: "u_a", to: "u_b", amount: 100 };
+    expect(v.is(CreateTransferInputSchema, t)).toBe(true);
+    expect(v.is(CreateTransferInputSchema, { ...t, to: "u_a" })).toBe(false);
+  });
+});

@@ -95,6 +95,28 @@ describe("HEJMLY_TIMEZONE", () => {
   });
 });
 
+describe("HEJMLY_CURRENCY", () => {
+  const runtime = {
+    BETTER_AUTH_URL: "https://hejmly.example",
+    BETTER_AUTH_SECRET: "x".repeat(32),
+    GOOGLE_ID: "id",
+    GOOGLE_SECRET: "secret",
+    DATABASE_PATH: "/data/app.db",
+    HEJMLY_ALLOWED_EMAILS: "a@example.com",
+  };
+
+  test("defaults to EUR", () => {
+    expect(parseRuntimeEnv(runtime).HEJMLY_CURRENCY).toBe("EUR");
+  });
+
+  test("accepts an ISO 4217 code and refuses anything else", () => {
+    expect(parseRuntimeEnv({ ...runtime, HEJMLY_CURRENCY: "CHF" }).HEJMLY_CURRENCY).toBe("CHF");
+    expect(() => parseRuntimeEnv({ ...runtime, HEJMLY_CURRENCY: "chf" })).toThrow();
+    expect(() => parseRuntimeEnv({ ...runtime, HEJMLY_CURRENCY: "ABC" })).toThrow();
+    expect(() => parseRuntimeEnv({ ...runtime, HEJMLY_CURRENCY: "Swiss francs" })).toThrow();
+  });
+});
+
 describe("parseRuntimeEnv", () => {
   const runtime = (allowed: string) =>
     parseRuntimeEnv({

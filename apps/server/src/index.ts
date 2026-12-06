@@ -1,4 +1,5 @@
 import { dirname, resolve } from "node:path";
+import { createExpensesService } from "@hejmly/app-expenses/server";
 import {
   createCleanupScheduler,
   createGroceryAnnouncer,
@@ -60,6 +61,10 @@ if (formerMembers.length > 0) {
 const groceryService = createGroceryService(db);
 const recipeService = createRecipeService(db);
 const todoService = createTodoService(db, { isMember: membership.allowsEmail });
+const expensesService = createExpensesService(db, {
+  isMember: membership.allowsEmail,
+  currency: env.HEJMLY_CURRENCY,
+});
 const assistantsService = createAssistantsService(db);
 const audit = createAuditRecorder(db);
 const pushService = createPushService(db, {
@@ -91,6 +96,7 @@ const app = createApp({
   staticRoot,
   audit,
   assistants: { service: assistantsService },
+  expenses: { service: expensesService },
   grocery: { service: groceryService, cleanup, announcer },
   push: { service: pushService },
   recipes: { service: recipeService },
