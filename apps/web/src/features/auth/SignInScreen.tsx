@@ -5,6 +5,7 @@ import { match } from "ts-pattern";
 import { signInWithGoogle } from "@/lib/auth-client";
 import { signInRoute } from "@/router";
 
+import { AuthFrame } from "./atoms/AuthFrame";
 import { GoogleButton } from "./atoms/GoogleButton";
 import { LoginScaffold } from "./atoms/LoginScaffold";
 
@@ -40,7 +41,7 @@ export const SignInScreen = (): React.ReactElement => {
   };
 
   return (
-    <main className="flex min-h-dvh flex-col bg-slate-50 pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]">
+    <AuthFrame>
       <LoginScaffold footnote={status.kind !== "error"}>
         {match(status)
           .with({ kind: "error" }, ({ reason }) => {
@@ -66,6 +67,6 @@ export const SignInScreen = (): React.ReactElement => {
           .with({ kind: "idle" }, () => <GoogleButton onClick={handleSignIn} />)
           .exhaustive()}
       </LoginScaffold>
-    </main>
+    </AuthFrame>
   );
 };

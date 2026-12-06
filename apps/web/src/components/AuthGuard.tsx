@@ -1,6 +1,7 @@
 import { useRouter } from "@tanstack/react-router";
 import { type ReactElement, type ReactNode, useEffect } from "react";
 
+import { AuthFrame } from "@/features/auth/atoms/AuthFrame";
 import { Spinner } from "@/features/auth/atoms/Spinner";
 import { useSession } from "@/lib/auth-client";
 
@@ -10,14 +11,14 @@ type AuthGuardProps = {
 };
 
 const DefaultFallback = (): ReactElement => (
-  <main className="flex min-h-dvh flex-col bg-slate-50 pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]">
+  <AuthFrame>
     <output
       aria-label="Checking sign-in"
       className="-mt-12 flex flex-1 items-center justify-center"
     >
       <Spinner size={24} color="#0f172a" />
     </output>
-  </main>
+  </AuthFrame>
 );
 
 export const AuthGuard = ({ children, fallback }: AuthGuardProps): ReactElement => {

@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { signOut } from "@/lib/auth-client";
 import { rejectedRoute } from "@/router";
 
+import { AuthFrame } from "./atoms/AuthFrame";
 import { Wordmark } from "./atoms/Wordmark";
 
 export const RejectedScreen = (): React.ReactElement => {
@@ -22,7 +23,7 @@ export const RejectedScreen = (): React.ReactElement => {
   };
 
   return (
-    <main className="flex min-h-dvh flex-col bg-slate-50 pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]">
+    <AuthFrame>
       <div className="flex flex-1 flex-col px-6 pt-16 pb-10">
         <div className="flex flex-col items-start">
           <Wordmark />
@@ -64,6 +65,6 @@ export const RejectedScreen = (): React.ReactElement => {
           </Button>
         </div>
       </div>
-    </main>
+    </AuthFrame>
   );
 };

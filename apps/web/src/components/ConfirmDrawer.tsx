@@ -1,6 +1,11 @@
 import { type ReactElement, useRef } from "react";
 
-import { Drawer, DrawerContent, DrawerDescription, DrawerTitle } from "@/components/ui/drawer";
+import {
+  ResponsiveDialog,
+  ResponsiveDialogContent,
+  ResponsiveDialogDescription,
+  ResponsiveDialogTitle,
+} from "@/components/ui/responsive-dialog";
 
 type ConfirmDrawerProps = {
   open: boolean;
@@ -23,14 +28,13 @@ export const ConfirmDrawer = ({
 }: ConfirmDrawerProps): ReactElement => {
   const cancelRef = useRef<HTMLButtonElement | null>(null);
   return (
-    <Drawer
+    <ResponsiveDialog
       open={open}
       onOpenChange={(next) => {
         if (!next) onClose();
       }}
     >
-      <DrawerContent
-        className="rounded-t-3xl bg-white"
+      <ResponsiveDialogContent
         onOpenAutoFocus={(e) => {
           e.preventDefault();
           cancelRef.current?.focus();
@@ -41,12 +45,12 @@ export const ConfirmDrawer = ({
           onClosed();
         }}
       >
-        <DrawerTitle className="px-5 pt-2 text-lg font-semibold text-slate-900">
+        <ResponsiveDialogTitle className="px-5 pt-2 text-lg font-semibold text-slate-900">
           {title}
-        </DrawerTitle>
-        <DrawerDescription className="px-5 pt-1 text-sm text-slate-600">
+        </ResponsiveDialogTitle>
+        <ResponsiveDialogDescription className="px-5 pt-1 text-sm text-slate-600">
           {description}
-        </DrawerDescription>
+        </ResponsiveDialogDescription>
         <div className="flex flex-col gap-2.5 px-5 pt-5 pb-[max(env(safe-area-inset-bottom),1rem)]">
           <button
             ref={cancelRef}
@@ -64,7 +68,7 @@ export const ConfirmDrawer = ({
             {confirmLabel}
           </button>
         </div>
-      </DrawerContent>
-    </Drawer>
+      </ResponsiveDialogContent>
+    </ResponsiveDialog>
   );
 };

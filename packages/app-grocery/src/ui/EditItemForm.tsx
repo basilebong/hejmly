@@ -1,4 +1,4 @@
-import { type FormEvent, type ReactElement, useEffect, useRef, useState } from "react";
+import { type FormEvent, type ReactElement, useState } from "react";
 import { match } from "ts-pattern";
 import * as v from "valibot";
 import {
@@ -64,12 +64,6 @@ export const EditItemForm = ({
   const [name, setName] = useState(initialName);
   const [description, setDescription] = useState(initialDescription);
   const [error, setError] = useState<string | null>(null);
-  const nameRef = useRef<HTMLInputElement>(null);
-
-  useEffect(() => {
-    nameRef.current?.focus();
-    nameRef.current?.select();
-  }, []);
 
   const handleSubmit = (e: FormEvent<HTMLFormElement>): void => {
     e.preventDefault();
@@ -105,7 +99,7 @@ export const EditItemForm = ({
             autoCapitalize="words"
             value={name}
             onChange={(e) => setName(e.currentTarget.value)}
-            ref={nameRef}
+            data-autofocus="select"
             className="mt-1.5 flex min-h-12 w-full items-center rounded-xl border-[1.5px] border-slate-200 bg-white px-4 text-base text-slate-900 transition-colors outline-none placeholder:text-slate-400 focus:border-slate-900"
           />
         </label>

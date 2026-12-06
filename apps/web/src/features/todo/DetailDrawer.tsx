@@ -1,8 +1,12 @@
 import type { DetailTitleProps } from "@hejmly/app-todo/ui";
 import { type ReactElement, type ReactNode, type RefObject, useRef } from "react";
 import { DRAWER_HEIGHT } from "@/components/FormDrawer";
-import { Drawer, DrawerContent, DrawerDescription, DrawerTitle } from "@/components/ui/drawer";
-import { cn } from "@/lib/cn";
+import {
+  ResponsiveDialog,
+  ResponsiveDialogContent,
+  ResponsiveDialogDescription,
+  ResponsiveDialogTitle,
+} from "@/components/ui/responsive-dialog";
 
 type DetailDrawerProps = {
   open: boolean;
@@ -16,9 +20,9 @@ type DetailDrawerProps = {
 };
 
 const renderTitle = ({ className, children, ref }: DetailTitleProps): ReactElement => (
-  <DrawerTitle ref={ref} tabIndex={-1} className={className}>
+  <ResponsiveDialogTitle ref={ref} tabIndex={-1} className={className}>
     {children}
-  </DrawerTitle>
+  </ResponsiveDialogTitle>
 );
 
 export const DetailDrawer = ({
@@ -30,14 +34,14 @@ export const DetailDrawer = ({
 }: DetailDrawerProps): ReactElement => {
   const titleRef = useRef<HTMLHeadingElement | null>(null);
   return (
-    <Drawer
+    <ResponsiveDialog
       open={open}
       onOpenChange={(next) => {
         if (!next) onClose();
       }}
     >
-      <DrawerContent
-        className={cn("rounded-t-3xl bg-white", DRAWER_HEIGHT)}
+      <ResponsiveDialogContent
+        drawerClassName={DRAWER_HEIGHT}
         onOpenAutoFocus={(e) => {
           e.preventDefault();
           titleRef.current?.focus();
@@ -47,11 +51,11 @@ export const DetailDrawer = ({
           onClosed();
         }}
       >
-        <DrawerDescription className="sr-only">{description}</DrawerDescription>
+        <ResponsiveDialogDescription className="sr-only">{description}</ResponsiveDialogDescription>
         <div className="flex min-h-0 flex-1 flex-col pt-3">
           {open && children({ ref: titleRef, render: renderTitle })}
         </div>
-      </DrawerContent>
-    </Drawer>
+      </ResponsiveDialogContent>
+    </ResponsiveDialog>
   );
 };

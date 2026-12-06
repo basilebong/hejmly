@@ -6,6 +6,7 @@ import { submitOAuthConsent } from "@/lib/auth-client";
 import { cn } from "@/lib/cn";
 import { consentRoute } from "@/router";
 
+import { AuthFrame } from "./atoms/AuthFrame";
 import { Wordmark } from "./atoms/Wordmark";
 
 type Status =
@@ -54,7 +55,7 @@ export const ConsentScreen = (): React.ReactElement => {
   };
 
   return (
-    <main className="flex min-h-dvh flex-col bg-slate-50 pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]">
+    <AuthFrame>
       <div className="flex flex-1 flex-col px-6 pt-16 pb-10">
         <Wordmark />
 
@@ -117,6 +118,6 @@ export const ConsentScreen = (): React.ReactElement => {
           </Button>
         </div>
       </div>
-    </main>
+    </AuthFrame>
   );
 };

@@ -5,6 +5,7 @@ import type { ReactElement } from "react";
 import { toast } from "sonner";
 import * as v from "valibot";
 
+import { FocusFrame } from "@/components/AppFrame";
 import { fetchRecipe, updateRecipe } from "@/lib/recipes-api";
 import { RecipeForm, type RecipeFormValues } from "./RecipeForm";
 
@@ -32,7 +33,7 @@ const Notice = ({
   title: string;
   body: string;
 }): ReactElement => (
-  <main className="flex h-dvh flex-col items-center justify-center gap-4 bg-white px-8 text-center">
+  <FocusFrame className="items-center justify-center gap-4 bg-white px-8 text-center">
     <div>
       <p className="text-base font-medium text-slate-900">{title}</p>
       <p className="mt-1 text-sm text-slate-500">{body}</p>
@@ -44,7 +45,7 @@ const Notice = ({
     >
       Back to recipe
     </Link>
-  </main>
+  </FocusFrame>
 );
 
 export const EditRecipeScreen = ({ recipeId }: { recipeId: string }): ReactElement => {
@@ -81,7 +82,7 @@ export const EditRecipeScreen = ({ recipeId }: { recipeId: string }): ReactEleme
 
   if (recipe.isPending) {
     return (
-      <main className="flex h-dvh flex-col overflow-hidden bg-white">
+      <FocusFrame className="bg-white">
         <div className="flex h-12 shrink-0 items-center border-b border-slate-100 px-3 pt-[env(safe-area-inset-top)]">
           <div className="text-[15px] font-semibold text-slate-900">Edit recipe</div>
         </div>
@@ -90,7 +91,7 @@ export const EditRecipeScreen = ({ recipeId }: { recipeId: string }): ReactEleme
           <div className="h-12 w-full animate-pulse rounded-xl bg-slate-100" />
           <div className="h-12 w-2/3 animate-pulse rounded-xl bg-slate-100" />
         </div>
-      </main>
+      </FocusFrame>
     );
   }
 

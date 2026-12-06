@@ -23,8 +23,13 @@ import { type ReactElement, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { match } from "ts-pattern";
 
-import { BottomNav } from "@/components/BottomNav";
-import { Drawer, DrawerContent, DrawerDescription, DrawerTitle } from "@/components/ui/drawer";
+import { AppFrame } from "@/components/AppFrame";
+import {
+  ResponsiveDialog,
+  ResponsiveDialogContent,
+  ResponsiveDialogDescription,
+  ResponsiveDialogTitle,
+} from "@/components/ui/responsive-dialog";
 import { useOnlineStatus } from "@/hooks/useOnlineStatus";
 import { createItem, deleteItem, fetchItems, togglePurchased, updateItem } from "@/lib/grocery-api";
 import { useSessionAuthor } from "@/lib/session-author";
@@ -253,6 +258,7 @@ export const GroceryScreen = (): ReactElement => {
   }, [visibleItems, pending]);
 
   const wasOnline = useRef(online);
+  const removeCancelRef = useRef<HTMLButtonElement | null>(null);
   useEffect(() => {
     if (online && !wasOnline.current) {
       void qc.invalidateQueries({ queryKey: ITEMS_QUERY_KEY });
@@ -314,16 +320,15 @@ export const GroceryScreen = (): ReactElement => {
 
   if (items.isPending) {
     return (
-      <main className="flex h-dvh flex-col overflow-hidden bg-slate-50">
+      <AppFrame destination="grocery">
         <ListSkeleton />
-        <BottomNav active="grocery" />
-      </main>
+      </AppFrame>
     );
   }
 
   if (items.isError) {
     return (
-      <main className="flex h-dvh flex-col overflow-hidden bg-slate-50">
+      <AppFrame destination="grocery">
         <div className="flex flex-1 flex-col items-center justify-center gap-4 px-8 text-center">
           <WarningCircleIcon size={40} weight="fill" className="text-slate-300" />
           <div>
@@ -338,8 +343,7 @@ export const GroceryScreen = (): ReactElement => {
             Try again
           </button>
         </div>
-        <BottomNav active="grocery" />
-      </main>
+      </AppFrame>
     );
   }
 
@@ -353,7 +357,7 @@ export const GroceryScreen = (): ReactElement => {
     .exhaustive();
 
   return (
-    <main className="flex h-dvh flex-col overflow-hidden bg-slate-50">
+    <AppFrame destination="grocery">
       <TopBar count={counts.total} doneCount={counts.done} queuedCount={counts.queued} />
       {visibleItems.length === 0 ? (
         <EmptyState />
@@ -368,28 +372,27 @@ export const GroceryScreen = (): ReactElement => {
         />
       )}
       <Fab onClick={() => setDrawer({ kind: "add" })} />
-      <BottomNav active="grocery" />
 
-      <Drawer
+      <ResponsiveDialog
         open={drawer.kind === "add"}
         onOpenChange={(open) => {
           if (!open) setDrawer(DRAWER_NONE);
         }}
       >
-        <DrawerContent className="rounded-t-3xl bg-white">
-          <DrawerTitle className="sr-only">Add a grocery item</DrawerTitle>
-          <DrawerDescription className="sr-only">
+        <ResponsiveDialogContent>
+          <ResponsiveDialogTitle className="sr-only">Add a grocery item</ResponsiveDialogTitle>
+          <ResponsiveDialogDescription className="sr-only">
             Name the item, optionally add a description.
-          </DrawerDescription>
+          </ResponsiveDialogDescription>
           <div className="flex max-h-[70dvh] flex-col pt-3 pb-2">
             {drawer.kind === "add" && (
               <AddItemForm onSubmit={handleCreate} onCancel={() => setDrawer(DRAWER_NONE)} />
             )}
           </div>
-        </DrawerContent>
-      </Drawer>
+        </ResponsiveDialogContent>
+      </ResponsiveDialog>
 
-      <Drawer
+      <ResponsiveDialog
         open={editingItem !== null}
         onOpenChange={(open) => {
           if (open) return;
@@ -397,11 +400,11 @@ export const GroceryScreen = (): ReactElement => {
           setDrawer(DRAWER_NONE);
         }}
       >
-        <DrawerContent className="rounded-t-3xl bg-white">
-          <DrawerTitle className="sr-only">Edit grocery item</DrawerTitle>
-          <DrawerDescription className="sr-only">
+        <ResponsiveDialogContent>
+          <ResponsiveDialogTitle className="sr-only">Edit grocery item</ResponsiveDialogTitle>
+          <ResponsiveDialogDescription className="sr-only">
             Change the item name or description.
-          </DrawerDescription>
+          </ResponsiveDialogDescription>
           <div className="flex max-h-[70dvh] flex-col pt-3 pb-2">
             {editingItem !== null && (
               <EditItemForm
@@ -413,27 +416,30 @@ export const GroceryScreen = (): ReactElement => {
               />
             )}
           </div>
-        </DrawerContent>
-      </Drawer>
+        </ResponsiveDialogContent>
+      </ResponsiveDialog>
 
-      <Drawer
+      <ResponsiveDialog
         open={removingItem !== null}
         onOpenChange={(open) => {
           if (!open) setDrawer(DRAWER_NONE);
         }}
       >
-        <DrawerContent
-          className="rounded-t-3xl bg-white"
-          onOpenAutoFocus={(e) => e.preventDefault()}
+        <ResponsiveDialogContent
+          onOpenAutoFocus={(e) => {
+            e.preventDefault();
+            removeCancelRef.current?.focus();
+          }}
         >
-          <DrawerTitle className="px-5 pt-2 text-lg font-semibold text-slate-900">
+          <ResponsiveDialogTitle className="px-5 pt-2 text-lg font-semibold text-slate-900">
             Remove {removingItem?.name ?? "item"}?
-          </DrawerTitle>
-          <DrawerDescription className="px-5 pt-1 text-sm text-slate-600">
+          </ResponsiveDialogTitle>
+          <ResponsiveDialogDescription className="px-5 pt-1 text-sm text-slate-600">
             This can't be undone — the item will be gone for everyone in the household.
-          </DrawerDescription>
+          </ResponsiveDialogDescription>
           <div className="flex flex-col gap-2.5 px-5 pt-5 pb-[max(env(safe-area-inset-bottom),1rem)]">
             <button
+              ref={removeCancelRef}
               type="button"
               onClick={() => setDrawer(DRAWER_NONE)}
               className="flex min-h-12 w-full items-center justify-center rounded-2xl bg-slate-100 text-base font-medium text-slate-900 transition active:scale-[0.98]"
@@ -448,8 +454,8 @@ export const GroceryScreen = (): ReactElement => {
               Remove
             </button>
           </div>
-        </DrawerContent>
-      </Drawer>
-    </main>
+        </ResponsiveDialogContent>
+      </ResponsiveDialog>
+    </AppFrame>
   );
 };

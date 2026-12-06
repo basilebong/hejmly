@@ -26,12 +26,12 @@ import {
 import { ArrowLeftIcon, ListChecksIcon, WarningCircleIcon } from "@phosphor-icons/react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { type ReactElement, type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactElement, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { match } from "ts-pattern";
 import * as v from "valibot";
 
-import { BottomNav } from "@/components/BottomNav";
+import { AppFrame } from "@/components/AppFrame";
 import { ConfirmDrawer } from "@/components/ConfirmDrawer";
 import { FormDrawer } from "@/components/FormDrawer";
 import {
@@ -68,13 +68,6 @@ const BackLink = (): ReactElement => (
   </Link>
 );
 
-const Shell = ({ children }: { children: ReactNode }): ReactElement => (
-  <main className="flex h-dvh flex-col overflow-hidden bg-slate-50">
-    {children}
-    <BottomNav active="todo" />
-  </main>
-);
-
 const Problem = ({
   title,
   hint,
@@ -84,7 +77,7 @@ const Problem = ({
   hint: string;
   onRetry: (() => void) | null;
 }): ReactElement => (
-  <Shell>
+  <AppFrame destination="todo">
     <div className="flex h-12 shrink-0 items-center bg-white px-2 pt-[env(safe-area-inset-top)]">
       <BackLink />
     </div>
@@ -104,7 +97,7 @@ const Problem = ({
         </button>
       )}
     </div>
-  </Shell>
+  </AppFrame>
 );
 
 const deleteProjectWarning = (taskCount: number): string => {
@@ -187,9 +180,9 @@ const ProjectView = ({ id }: { id: ProjectId }): ReactElement => {
 
   if (detail.isPending) {
     return (
-      <Shell>
+      <AppFrame destination="todo">
         <TasksSkeleton />
-      </Shell>
+      </AppFrame>
     );
   }
 
@@ -252,7 +245,7 @@ const ProjectView = ({ id }: { id: ProjectId }): ReactElement => {
   const removingTask = taskIn("remove_task");
 
   return (
-    <Shell>
+    <AppFrame destination="todo">
       <ProjectHeader
         name={project.name}
         description={project.description}
@@ -396,6 +389,6 @@ const ProjectView = ({ id }: { id: ProjectId }): ReactElement => {
         onClose={() => setDrawer(DRAWER_NONE)}
         onClosed={restoreFocus}
       />
-    </Shell>
+    </AppFrame>
   );
 };

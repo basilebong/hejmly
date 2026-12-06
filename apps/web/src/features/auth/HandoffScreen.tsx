@@ -1,9 +1,10 @@
 import { Button } from "@/components/ui/button";
 
+import { AuthFrame } from "./atoms/AuthFrame";
 import { GoogleG } from "./atoms/GoogleG";
 
 export const HandoffScreen = (): React.ReactElement => (
-  <main className="flex min-h-dvh flex-col bg-slate-50 pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]">
+  <AuthFrame>
     <div className="flex flex-1 flex-col items-center justify-center px-8">
       <div className="relative grid size-24 place-items-center">
         <svg
@@ -43,5 +44,5 @@ export const HandoffScreen = (): React.ReactElement => (
         Cancel
       </Button>
     </div>
-  </main>
+  </AuthFrame>
 );

@@ -20,7 +20,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { type ReactElement, useState } from "react";
 
-import { BottomNav } from "@/components/BottomNav";
+import { AppFrame } from "@/components/AppFrame";
 import { FormDrawer } from "@/components/FormDrawer";
 import { createProjectMutation, projectsQuery } from "./cache.ts";
 import { useTodoCacheEnv } from "./env.ts";
@@ -55,16 +55,15 @@ export const ProjectsScreen = (): ReactElement => {
 
   if (projects.isPending) {
     return (
-      <main className="flex h-dvh flex-col overflow-hidden bg-slate-50">
+      <AppFrame destination="todo">
         <ProjectsSkeleton />
-        <BottomNav active="todo" />
-      </main>
+      </AppFrame>
     );
   }
 
   if (projects.data === undefined) {
     return (
-      <main className="flex h-dvh flex-col overflow-hidden bg-slate-50">
+      <AppFrame destination="todo">
         <div className="flex flex-1 flex-col items-center justify-center gap-4 px-8 text-center">
           <WarningCircleIcon size={40} weight="fill" className="text-slate-300" />
           <div>
@@ -79,8 +78,7 @@ export const ProjectsScreen = (): ReactElement => {
             Try again
           </button>
         </div>
-        <BottomNav active="todo" />
-      </main>
+      </AppFrame>
     );
   }
 
@@ -88,7 +86,7 @@ export const ProjectsScreen = (): ReactElement => {
   const openTasks = list.reduce((sum, p) => sum + p.taskCounts.open, 0);
 
   return (
-    <main className="flex h-dvh flex-col overflow-hidden bg-slate-50">
+    <AppFrame destination="todo">
       <ProjectsTopBar projectCount={list.length} openTaskCount={openTasks} />
       {list.length === 0 ? (
         <EmptyState icon={CheckSquareIcon} title="No projects yet" action="to start one." />
@@ -125,7 +123,6 @@ export const ProjectsScreen = (): ReactElement => {
         </ul>
       )}
       <Fab onClick={() => setAdding(true)} label="New project" />
-      <BottomNav active="todo" />
 
       <FormDrawer
         open={adding}
@@ -135,6 +132,6 @@ export const ProjectsScreen = (): ReactElement => {
       >
         <AddProjectForm onSubmit={handleCreate} onCancel={() => setAdding(false)} />
       </FormDrawer>
-    </main>
+    </AppFrame>
   );
 };

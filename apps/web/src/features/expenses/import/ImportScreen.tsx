@@ -9,8 +9,9 @@ import { ImportStepHeader, StatementSkeleton } from "@hejmly/app-expenses/ui";
 import { WarningCircleIcon } from "@phosphor-icons/react";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { type ReactElement, type ReactNode, useEffect, useReducer, useRef, useState } from "react";
+import { type ReactElement, useEffect, useReducer, useRef, useState } from "react";
 
+import { FocusFrame } from "@/components/AppFrame";
 import { ConfirmDrawer } from "@/components/ConfirmDrawer";
 import { overviewQuery } from "../cache.ts";
 import { useExpensesCacheEnv } from "../env.ts";
@@ -19,10 +20,6 @@ import { ColumnsStep } from "./ColumnsStep.tsx";
 import { findSavedLayout, saveLayout } from "./layouts.ts";
 import { PickStep } from "./PickStep.tsx";
 import { INITIAL_IMPORT, importReducer } from "./state.ts";
-
-const Shell = ({ children }: { children: ReactNode }): ReactElement => (
-  <main className="flex h-dvh flex-col overflow-hidden bg-slate-50">{children}</main>
-);
 
 export const ImportScreen = (): ReactElement => {
   const env = useExpensesCacheEnv();
@@ -36,7 +33,7 @@ export const ImportScreen = (): ReactElement => {
   }
 
   return (
-    <Shell>
+    <FocusFrame>
       <ImportStepHeader
         step={1}
         title="Import a statement"
@@ -68,7 +65,7 @@ export const ImportScreen = (): ReactElement => {
       ) : (
         <StatementSkeleton />
       )}
-    </Shell>
+    </FocusFrame>
   );
 };
 
@@ -225,7 +222,7 @@ const ImportFlow = ({
   })();
 
   return (
-    <Shell>
+    <FocusFrame>
       {header}
       {body}
       <ConfirmDrawer
@@ -239,6 +236,6 @@ const ImportFlow = ({
         }}
         onClose={() => setConfirming(false)}
       />
-    </Shell>
+    </FocusFrame>
   );
 };

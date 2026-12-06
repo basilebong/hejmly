@@ -78,7 +78,7 @@ export const ChooseStep = ({
   return (
     <>
       <div className="min-h-0 flex-1 overflow-y-auto">
-        <div className="space-y-5 px-5 pt-4 pb-6 sm:mx-auto sm:max-w-xl">
+        <div className="space-y-5 px-5 pt-4 pb-6">
           <PrivacyNote />
           <StatementFileField
             inputId={`${ids}-file`}

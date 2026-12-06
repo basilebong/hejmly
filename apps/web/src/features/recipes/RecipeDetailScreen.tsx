@@ -37,13 +37,18 @@ import {
 } from "@phosphor-icons/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { type ReactElement, useEffect, useState } from "react";
+import { type ReactElement, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { match } from "ts-pattern";
 import * as v from "valibot";
 
-import { BottomNav } from "@/components/BottomNav";
-import { Drawer, DrawerContent, DrawerDescription, DrawerTitle } from "@/components/ui/drawer";
+import { AppFrame, FocusFrame } from "@/components/AppFrame";
+import {
+  ResponsiveDialog,
+  ResponsiveDialogContent,
+  ResponsiveDialogDescription,
+  ResponsiveDialogTitle,
+} from "@/components/ui/responsive-dialog";
 import { cn } from "@/lib/cn";
 import { createItem } from "@/lib/grocery-api";
 import { deleteRecipe, fetchRecipe } from "@/lib/recipes-api";
@@ -61,10 +66,6 @@ const toGroceryInput = (ingredient: Ingredient): CreateItemInput => {
     : { name: ingredient.name };
 };
 
-const Shell = ({ children }: { children: ReactElement | ReactElement[] }): ReactElement => (
-  <main className="relative flex h-dvh flex-col overflow-hidden bg-slate-50">{children}</main>
-);
-
 const Hero = ({ recipe, className }: { recipe: Recipe; className: string }): ReactElement =>
   recipe.image === null ? (
     <PhotoPlaceholder className={className} />
@@ -73,7 +74,7 @@ const Hero = ({ recipe, className }: { recipe: Recipe; className: string }): Rea
   );
 
 const NotFound = (): ReactElement => (
-  <Shell>
+  <AppFrame destination="recipes">
     <div className="flex flex-1 flex-col items-center justify-center gap-4 px-8 text-center">
       <CookingPotIcon size={40} weight="duotone" className="text-slate-300" />
       <div>
@@ -87,8 +88,7 @@ const NotFound = (): ReactElement => (
         Back to recipes
       </Link>
     </div>
-    <BottomNav active="recipes" />
-  </Shell>
+  </AppFrame>
 );
 
 const AddToGroceryDrawer = ({
@@ -132,20 +132,20 @@ const AddToGroceryDrawer = ({
   });
 
   return (
-    <Drawer
+    <ResponsiveDialog
       open={open}
       onOpenChange={(next) => {
         if (!next && add.isPending) return;
         onOpenChange(next);
       }}
     >
-      <DrawerContent className="rounded-t-3xl bg-white">
-        <DrawerTitle className="px-5 pt-2 text-lg font-semibold text-slate-900">
+      <ResponsiveDialogContent>
+        <ResponsiveDialogTitle className="px-5 pt-2 text-lg font-semibold text-slate-900">
           Add to grocery
-        </DrawerTitle>
-        <DrawerDescription className="px-5 pt-0.5 text-sm text-slate-500">
+        </ResponsiveDialogTitle>
+        <ResponsiveDialogDescription className="px-5 pt-0.5 text-sm text-slate-500">
           Untick anything you already have at home.
-        </DrawerDescription>
+        </ResponsiveDialogDescription>
         <div className="flex max-h-[60dvh] flex-col overflow-y-auto px-5 pt-2">
           <div className="divide-y divide-slate-100">
             {recipe.ingredients.map((ingredient) => (
@@ -173,8 +173,8 @@ const AddToGroceryDrawer = ({
               : `Add ${chosen.length} item${chosen.length === 1 ? "" : "s"} to Grocery`}
           </button>
         </div>
-      </DrawerContent>
-    </Drawer>
+      </ResponsiveDialogContent>
+    </ResponsiveDialog>
   );
 };
 
@@ -214,7 +214,7 @@ const CookView = ({
   const isLast = stepIndex === total - 1;
 
   return (
-    <main className="relative flex h-dvh flex-col overflow-hidden bg-white">
+    <FocusFrame className="bg-white">
       <div className="flex h-12 shrink-0 items-center justify-between px-3 pt-[env(safe-area-inset-top)]">
         <button
           type="button"
@@ -243,7 +243,7 @@ const CookView = ({
       </div>
 
       <div className="flex-1 overflow-y-auto px-6">
-        <div className="flex min-h-full flex-col justify-center py-6">
+        <div className="mx-auto flex min-h-full w-full max-w-prose flex-col justify-center py-6">
           {step.concurrent && (
             <div className="mb-3 flex items-center gap-2 text-[11px] font-semibold tracking-[0.14em] text-slate-400 uppercase">
               <ArrowsSplitIcon size={13} weight="bold" /> Meanwhile
@@ -299,7 +299,7 @@ const CookView = ({
           )}
         </button>
       </div>
-    </main>
+    </FocusFrame>
   );
 };
 
@@ -322,7 +322,7 @@ const MethodView = ({
   onCook: () => void;
   onExport: () => void;
 }): ReactElement => (
-  <Shell>
+  <AppFrame destination="recipes">
     <div className="flex h-12 shrink-0 items-center justify-between border-b border-slate-100 bg-white px-3 pt-[env(safe-area-inset-top)]">
       <button
         type="button"
@@ -373,8 +373,7 @@ const MethodView = ({
         Cook mode
       </button>
     </div>
-    <BottomNav active="recipes" />
-  </Shell>
+  </AppFrame>
 );
 
 const ReadView = ({
@@ -390,6 +389,7 @@ const ReadView = ({
   const navigate = useNavigate();
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const deleteCancelRef = useRef<HTMLButtonElement | null>(null);
 
   const remove = useMutation({
     mutationFn: () => deleteRecipe(recipe.id),
@@ -402,7 +402,7 @@ const ReadView = ({
   });
 
   return (
-    <Shell>
+    <AppFrame destination="recipes">
       <div className="shrink-0 bg-white">
         <div className="flex h-12 items-center justify-between px-2 pt-[env(safe-area-inset-top)]">
           <Link
@@ -502,28 +502,30 @@ const ReadView = ({
         </button>
       </div>
 
-      <BottomNav active="recipes" />
       <AddToGroceryDrawer recipe={recipe} open={drawerOpen} onOpenChange={setDrawerOpen} />
 
-      <Drawer
+      <ResponsiveDialog
         open={confirmDelete}
         onOpenChange={(open) => {
           if (!open && remove.isPending) return;
           setConfirmDelete(open);
         }}
       >
-        <DrawerContent
-          className="rounded-t-3xl bg-white"
-          onOpenAutoFocus={(e) => e.preventDefault()}
+        <ResponsiveDialogContent
+          onOpenAutoFocus={(e) => {
+            e.preventDefault();
+            deleteCancelRef.current?.focus();
+          }}
         >
-          <DrawerTitle className="px-5 pt-2 text-lg font-semibold text-slate-900">
+          <ResponsiveDialogTitle className="px-5 pt-2 text-lg font-semibold text-slate-900">
             Delete {recipe.title}?
-          </DrawerTitle>
-          <DrawerDescription className="px-5 pt-1 text-sm text-slate-600">
+          </ResponsiveDialogTitle>
+          <ResponsiveDialogDescription className="px-5 pt-1 text-sm text-slate-600">
             This can't be undone — the recipe will be gone for everyone in the household.
-          </DrawerDescription>
+          </ResponsiveDialogDescription>
           <div className="flex flex-col gap-2.5 px-5 pt-5 pb-[max(env(safe-area-inset-bottom),1rem)]">
             <button
+              ref={deleteCancelRef}
               type="button"
               onClick={() => setConfirmDelete(false)}
               className="flex min-h-12 w-full items-center justify-center rounded-2xl bg-slate-100 text-base font-medium text-slate-900 transition active:scale-[0.98]"
@@ -539,9 +541,9 @@ const ReadView = ({
               {remove.isPending ? "Deleting…" : "Delete"}
             </button>
           </div>
-        </DrawerContent>
-      </Drawer>
-    </Shell>
+        </ResponsiveDialogContent>
+      </ResponsiveDialog>
+    </AppFrame>
   );
 };
 
@@ -601,7 +603,7 @@ export const RecipeDetailScreen = ({ recipeId }: { recipeId: string }): ReactEle
 
   if (recipe.isPending) {
     return (
-      <Shell>
+      <AppFrame destination="recipes">
         <div className="shrink-0 bg-white px-5 pt-[calc(env(safe-area-inset-top)+3rem)]">
           <div className="h-40 w-full animate-pulse rounded-2xl bg-slate-100" />
         </div>
@@ -610,8 +612,7 @@ export const RecipeDetailScreen = ({ recipeId }: { recipeId: string }): ReactEle
           <div className="h-4 w-full animate-pulse rounded bg-slate-100" />
           <div className="h-4 w-1/2 animate-pulse rounded bg-slate-100" />
         </div>
-        <BottomNav active="recipes" />
-      </Shell>
+      </AppFrame>
     );
   }
 
@@ -619,7 +620,7 @@ export const RecipeDetailScreen = ({ recipeId }: { recipeId: string }): ReactEle
     const message = recipe.error instanceof Error ? recipe.error.message : "";
     if (message.includes("404") || message.includes("not_found")) return <NotFound />;
     return (
-      <Shell>
+      <AppFrame destination="recipes">
         <div className="flex flex-1 flex-col items-center justify-center gap-4 px-8 text-center">
           <WarningCircleIcon size={40} weight="fill" className="text-slate-300" />
           <div>
@@ -634,8 +635,7 @@ export const RecipeDetailScreen = ({ recipeId }: { recipeId: string }): ReactEle
             Try again
           </button>
         </div>
-        <BottomNav active="recipes" />
-      </Shell>
+      </AppFrame>
     );
   }
 
