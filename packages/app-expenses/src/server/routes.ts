@@ -9,9 +9,9 @@ import {
   ExpenseIdSchema,
   type ExpensesError,
   expensesErrorStatus,
-  FingerprintLookupInputSchema,
   ImportInputSchema,
   MonthSchema,
+  PartnerIdSchema,
   SalaryInputSchema,
   TransferIdSchema,
   UpdateExpenseInputSchema,
@@ -124,11 +124,11 @@ export const createExpensesRoutes = ({ service, audit }: ExpensesDeps) => {
       await record(viewer, "import", { paidBy: parsed.value.paidBy, ...result.value });
       return c.json(result.value, 201);
     })
-    .post("/imports/lookup", large, async (c) => {
-      const parsed = await parseBody(c.req.raw, FingerprintLookupInputSchema);
-      if (!parsed.ok) return c.json(invalidInput(), 400);
-      const result = await service.existingFingerprints(viewerOf(c), parsed.value);
-      return result.kind === "err" ? fail(c, result.error) : c.json({ existing: result.value });
+    .get("/imports/fingerprints", async (c) => {
+      const paidBy = parseParam(PartnerIdSchema, c.req.query("paidBy"));
+      if (paidBy === null) return c.json(invalidInput("Invalid payer"), 400);
+      const result = await service.knownFingerprints(viewerOf(c), paidBy);
+      return result.kind === "err" ? fail(c, result.error) : c.json({ fingerprints: result.value });
     })
     .put("/salaries/:month", small, async (c) => {
       const month = parseParam(MonthSchema, c.req.param("month"));

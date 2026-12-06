@@ -35,7 +35,10 @@ for (const method of MUTATION_METHODS) {
   });
   registerRoute(
     ({ url, sameOrigin }) =>
-      sameOrigin && url.pathname.startsWith("/api/") && !url.pathname.startsWith("/api/push/"),
+      sameOrigin &&
+      url.pathname.startsWith("/api/") &&
+      !url.pathname.startsWith("/api/push/") &&
+      !url.pathname.startsWith("/api/expenses/"),
     async ({ request }) => {
       const original = request.clone();
       try {

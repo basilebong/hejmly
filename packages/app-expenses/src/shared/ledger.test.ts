@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { parseUserId } from "@hejmly/core/shared";
 import { parseMonth } from "./calendar.ts";
 import {
+  balanceWithTransfer,
   computeLedger,
   type LedgerExpense,
   type LedgerTransfer,
@@ -216,5 +217,33 @@ describe("computeLedger", () => {
     );
     expect(l.waitingMonths).toEqual([NOV]);
     expect(l.balance).toEqual({ kind: "owes", from: B, to: A, amount: 10000 });
+  });
+});
+
+describe("balanceWithTransfer", () => {
+  test("adding a transfer from the debtor reduces what they owe; removing restores it", () => {
+    const owes = { kind: "owes", from: B, to: A, amount: 5000 } as const;
+    const t = { from: B, to: A, amount: 2000 };
+    expect(balanceWithTransfer(PAIR, owes, t, "add")).toEqual({ ...owes, amount: 3000 });
+    expect(balanceWithTransfer(PAIR, { ...owes, amount: 3000 }, t, "remove")).toEqual(owes);
+  });
+
+  test("settling exactly evens out, overpaying flips", () => {
+    const owes = { kind: "owes", from: B, to: A, amount: 5000 } as const;
+    expect(balanceWithTransfer(PAIR, owes, { from: B, to: A, amount: 5000 }, "add")).toEqual({
+      kind: "even",
+    });
+    expect(balanceWithTransfer(PAIR, owes, { from: B, to: A, amount: 6000 }, "add")).toEqual({
+      kind: "owes",
+      from: A,
+      to: B,
+      amount: 1000,
+    });
+  });
+
+  test("a transfer outside the pair changes nothing", () => {
+    expect(
+      balanceWithTransfer(PAIR, { kind: "even" }, { from: C, to: A, amount: 1 }, "add"),
+    ).toEqual({ kind: "even" });
   });
 });

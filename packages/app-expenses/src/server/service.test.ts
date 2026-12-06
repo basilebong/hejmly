@@ -216,22 +216,24 @@ describe("import", () => {
     });
   });
 
-  test("lookup returns the fingerprints already imported for that payer", async () => {
+  test("lists the fingerprints already imported for a payer, so the check runs on the device", async () => {
     await withService(async (service) => {
-      okValue(await service.importRows(BASILE, { paidBy: BASILE, rows: [row()] }));
-      expect(
-        okValue(
-          await service.existingFingerprints(BASILE, {
-            paidBy: BASILE,
-            fingerprints: [fp("a"), fp("b")],
-          }),
-        ),
-      ).toEqual([fp("a")]);
-      expect(
-        okValue(
-          await service.existingFingerprints(BASILE, { paidBy: ANNA, fingerprints: [fp("a")] }),
-        ),
-      ).toEqual([]);
+      okValue(
+        await service.importRows(BASILE, {
+          paidBy: BASILE,
+          rows: [row(), row({ fingerprint: fp("b") })],
+        }),
+      );
+      okValue(await service.createExpense(BASILE, sofa));
+      expect(okValue(await service.knownFingerprints(BASILE, BASILE)).sort()).toEqual([
+        fp("a"),
+        fp("b"),
+      ]);
+      expect(okValue(await service.knownFingerprints(BASILE, ANNA))).toEqual([]);
+      expect(await service.knownFingerprints(BASILE, EVE)).toEqual({
+        kind: "err",
+        error: { kind: "partner_not_found", id: EVE },
+      });
     });
   });
 });

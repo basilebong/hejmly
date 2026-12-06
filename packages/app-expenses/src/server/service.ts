@@ -1,5 +1,5 @@
 import type { Db } from "@hejmly/core/server";
-import { and, desc, eq, lt } from "@hejmly/core/server/drizzle";
+import { and, desc, eq, isNotNull, lt } from "@hejmly/core/server/drizzle";
 import { users } from "@hejmly/core/server/schema";
 import { err, ok, parseUserId, type Result, type UserId } from "@hejmly/core/shared";
 import { monotonicFactory } from "ulid";
@@ -13,7 +13,6 @@ import {
   type ExpensesError,
   type ExpensesOverview,
   type Fingerprint,
-  type FingerprintLookupInput,
   FingerprintSchema,
   type Household,
   type ImportInput,
@@ -52,10 +51,7 @@ export type ExpensesService = {
   ): Promise<Result<Expense, ExpensesError>>;
   removeExpense(viewer: UserId, id: ExpenseId): Promise<Result<{ id: ExpenseId }, ExpensesError>>;
   importRows(viewer: UserId, input: ImportInput): Promise<Result<ImportOutcome, ExpensesError>>;
-  existingFingerprints(
-    viewer: UserId,
-    input: FingerprintLookupInput,
-  ): Promise<Result<Fingerprint[], ExpensesError>>;
+  knownFingerprints(viewer: UserId, paidBy: UserId): Promise<Result<Fingerprint[], ExpensesError>>;
   setSalary(viewer: UserId, month: Month, amount: number): Promise<Result<Salary, ExpensesError>>;
   createTransfer(
     viewer: UserId,
@@ -333,22 +329,21 @@ export const createExpensesService = (
       });
     },
 
-    async existingFingerprints(viewer, input) {
+    async knownFingerprints(viewer, paidBy) {
       return read((tx) => {
         const a = access(tx, viewer);
         if (a.kind === "err") return a;
-        const problem = partnerProblem(a.value.pair, input.paidBy);
+        const problem = partnerProblem(a.value.pair, paidBy);
         if (problem !== null) return err(problem);
-        const known = new Set(
-          tx
-            .select({ fingerprint: expensesItems.fingerprint })
-            .from(expensesItems)
-            .where(eq(expensesItems.paidByUserId, input.paidBy))
-            .all()
-            .map((r) => r.fingerprint),
-        );
+        const rows = tx
+          .select({ fingerprint: expensesItems.fingerprint })
+          .from(expensesItems)
+          .where(and(eq(expensesItems.paidByUserId, paidBy), isNotNull(expensesItems.fingerprint)))
+          .all();
         return ok(
-          input.fingerprints.filter((f) => known.has(f)).map((f) => v.parse(FingerprintSchema, f)),
+          rows.flatMap((r) =>
+            r.fingerprint === null ? [] : [v.parse(FingerprintSchema, r.fingerprint)],
+          ),
         );
       });
     },

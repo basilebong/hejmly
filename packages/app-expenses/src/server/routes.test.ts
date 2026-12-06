@@ -9,6 +9,15 @@ import {
 import { googleProvisioningSource, withTestAuth } from "@hejmly/core/server/test";
 import { Hono } from "hono";
 import * as v from "valibot";
+import {
+  ExpenseEnvelopeSchema,
+  ImportOutcomeSchema,
+  KnownFingerprintsSchema,
+  MonthResponseSchema,
+  OverviewResponseSchema,
+  SalaryEnvelopeSchema,
+  TransferEnvelopeSchema,
+} from "../shared/index.ts";
 import { createExpensesRoutes } from "./routes.ts";
 import { createExpensesService } from "./service.ts";
 
@@ -93,6 +102,87 @@ const auditActions = (db: Db): string[] =>
     .all()
     .map((r) => r.action);
 
+describe("responses match the client's schemas", () => {
+  test("every success body parses with the shared response schemas", async () => {
+    await withExpenses(async ({ app, basile, anna }) => {
+      const ok = async <S extends v.GenericSchema>(
+        res: Response | Promise<Response>,
+        schema: S,
+      ) => {
+        const r = await res;
+        expect(r.ok).toBe(true);
+        return v.parse(schema, await r.json());
+      };
+      await ok(
+        send(app, "/items", {
+          method: "POST",
+          cookie: basile.cookie,
+          body: expenseBody(anna.userId),
+        }),
+        ExpenseEnvelopeSchema,
+      );
+      await ok(
+        send(app, "/items", {
+          method: "POST",
+          cookie: basile.cookie,
+          body: { ...expenseBody(anna.userId), split: "income" },
+        }),
+        ExpenseEnvelopeSchema,
+      );
+      await ok(
+        send(app, "/salaries/2026-11", {
+          method: "PUT",
+          cookie: basile.cookie,
+          body: { amount: 5 },
+        }),
+        SalaryEnvelopeSchema,
+      );
+      await ok(
+        send(app, "/transfers", {
+          method: "POST",
+          cookie: basile.cookie,
+          body: { date: "2026-11-30", from: basile.userId, to: anna.userId, amount: 1 },
+        }),
+        TransferEnvelopeSchema,
+      );
+      await ok(
+        send(app, "/imports", {
+          method: "POST",
+          cookie: basile.cookie,
+          body: {
+            paidBy: basile.userId,
+            rows: [
+              {
+                date: "2026-10-05",
+                description: "Coop",
+                amount: 5,
+                split: "equal",
+                fingerprint: FP,
+              },
+            ],
+          },
+        }),
+        ImportOutcomeSchema,
+      );
+      await ok(
+        send(app, `/imports/fingerprints?paidBy=${basile.userId}`, { cookie: basile.cookie }),
+        KnownFingerprintsSchema,
+      );
+      const overview = await ok(
+        send(app, "/overview", { cookie: basile.cookie }),
+        OverviewResponseSchema,
+      );
+      expect(overview.ledger.waitingMonths).toHaveLength(1);
+      const month = await ok(
+        send(app, "/months/2026-11", { cookie: anna.cookie }),
+        MonthResponseSchema,
+      );
+      expect(month.expenses).toHaveLength(2);
+      expect(month.summary.weights.kind).toBe("missing");
+    });
+  });
+});
+
 describe("auth", () => {
   test("every endpoint needs a session", async () => {
     await withExpenses(async ({ app }) => {
@@ -103,7 +193,7 @@ describe("auth", () => {
         ["PATCH", "/items/x"],
         ["DELETE", "/items/x"],
         ["POST", "/imports"],
-        ["POST", "/imports/lookup"],
+        ["GET", "/imports/fingerprints?paidBy=u1"],
         ["PUT", "/salaries/2026-11"],
         ["POST", "/transfers"],
         ["DELETE", "/transfers/x"],
@@ -241,7 +331,7 @@ describe("imports", () => {
     rows,
   });
 
-  test("imports selected rows, skips repeats, and lookup reports them", async () => {
+  test("imports selected rows, skips repeats, and lists what is already imported", async () => {
     await withExpenses(async ({ app, db, basile }) => {
       const first = await send(app, "/imports", {
         method: "POST",
@@ -258,12 +348,12 @@ describe("imports", () => {
       });
       expect(await json(again)).toEqual({ created: 0, skipped: 1 });
 
-      const lookup = await send(app, "/imports/lookup", {
-        method: "POST",
+      const known = await send(app, `/imports/fingerprints?paidBy=${basile.userId}`, {
         cookie: basile.cookie,
-        body: { paidBy: basile.userId, fingerprints: [FP, "b".repeat(64)] },
       });
-      expect(await json(lookup)).toEqual({ existing: [FP] });
+      expect(await json(known)).toEqual({ fingerprints: [FP] });
+      const missing = await send(app, "/imports/fingerprints", { cookie: basile.cookie });
+      expect(missing.status).toBe(400);
       expect(auditActions(db)).toEqual(["expenses.import", "expenses.import"]);
     });
   });

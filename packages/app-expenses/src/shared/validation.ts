@@ -8,7 +8,6 @@ import { MinorSchema, PositiveMinorSchema } from "./money.ts";
 import { cleanText, DESCRIPTION_MAX } from "./text.ts";
 
 export const MAX_IMPORT_ROWS = 500;
-export const MAX_FINGERPRINT_LOOKUP = 5000;
 const RAW_TEXT_MAX = 1000;
 
 export const DescriptionSchema = v.pipe(
@@ -67,16 +66,6 @@ export const ImportInputSchema = v.object({
   ),
 });
 export type ImportInput = v.InferOutput<typeof ImportInputSchema>;
-
-export const FingerprintLookupInputSchema = v.object({
-  paidBy: PartnerIdSchema,
-  fingerprints: v.pipe(
-    v.array(FingerprintSchema),
-    v.minLength(1),
-    v.maxLength(MAX_FINGERPRINT_LOOKUP),
-  ),
-});
-export type FingerprintLookupInput = v.InferOutput<typeof FingerprintLookupInputSchema>;
 
 export const SalaryInputSchema = v.object({ amount: MinorSchema });
 export type SalaryInput = v.InferOutput<typeof SalaryInputSchema>;

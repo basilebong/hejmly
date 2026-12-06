@@ -185,3 +185,20 @@ export const computeLedger = (
     ignoredTransfers,
   };
 };
+
+const netOf = (pair: Pair, balance: Balance): number =>
+  match(balance)
+    .with({ kind: "even" }, () => 0)
+    .with({ kind: "owes" }, (o) => signedToward(pair, { debtor: o.from, amount: o.amount }))
+    .exhaustive();
+
+export const balanceWithTransfer = (
+  pair: Pair,
+  balance: Balance,
+  transfer: LedgerTransfer,
+  change: "add" | "remove",
+): Balance => {
+  if (otherPartner(pair, transfer.from) !== transfer.to) return balance;
+  const delta = signedToward(pair, { debtor: transfer.from, amount: transfer.amount });
+  return balanceFrom(pair, netOf(pair, balance) + (change === "add" ? -delta : delta));
+};

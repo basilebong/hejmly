@@ -4,7 +4,6 @@ import {
   CreateExpenseInputSchema,
   CreateTransferInputSchema,
   DescriptionSchema,
-  FingerprintLookupInputSchema,
   ImportInputSchema,
   MAX_IMPORT_ROWS,
   SalaryInputSchema,
@@ -86,13 +85,6 @@ describe("ImportInputSchema", () => {
     expect(
       v.is(ImportInputSchema, { paidBy: "u_a", rows: [{ ...row, fingerprint: "A".repeat(64) }] }),
     ).toBe(false);
-  });
-});
-
-describe("FingerprintLookupInputSchema", () => {
-  test("bounded list of fingerprints", () => {
-    expect(v.is(FingerprintLookupInputSchema, { paidBy: "u_a", fingerprints: [FP] })).toBe(true);
-    expect(v.is(FingerprintLookupInputSchema, { paidBy: "u_a", fingerprints: ["x"] })).toBe(false);
   });
 });
 
