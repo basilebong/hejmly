@@ -1,3 +1,4 @@
+import type { UserId } from "@hejmly/core/shared";
 import { HourglassMediumIcon, PencilSimpleIcon, PlusIcon } from "@phosphor-icons/react";
 import * as Progress from "@radix-ui/react-progress";
 import type { MouseEvent, ReactElement, ReactNode, Ref } from "react";
@@ -72,8 +73,8 @@ export const RatioBar = ({
   decorative = false,
 }: {
   mine: number;
-  myId: string;
-  partnerId: string;
+  myId: UserId;
+  partnerId: UserId;
   decorative?: boolean;
 }): ReactElement => (
   <Progress.Root
@@ -91,7 +92,7 @@ export const RatioBar = ({
   </Progress.Root>
 );
 
-const salaryOf = (salaries: readonly Salary[], id: string): Salary | undefined =>
+const salaryOf = (salaries: readonly Salary[], id: UserId): Salary | undefined =>
   salaries.find((s) => s.userId === id);
 
 export const SalaryCard = ({

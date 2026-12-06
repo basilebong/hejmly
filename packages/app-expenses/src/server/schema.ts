@@ -89,3 +89,22 @@ export type ExpenseRow = typeof expensesItems.$inferSelect;
 export type ExpenseInsert = typeof expensesItems.$inferInsert;
 export type SalaryRow = typeof expensesSalaries.$inferSelect;
 export type TransferRow = typeof expensesTransfers.$inferSelect;
+
+export const expensesHousehold = sqliteTable(
+  "expenses_household",
+  {
+    slot: integer("slot").primaryKey(),
+    firstUserId: text("first_user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "restrict" }),
+    secondUserId: text("second_user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "restrict" }),
+    currency: text("currency").notNull(),
+    createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+  },
+  (t) => [
+    check("expenses_household_single_row", sql`${t.slot} = 1`),
+    check("expenses_household_ordered_pair", sql`${t.firstUserId} < ${t.secondUserId}`),
+  ],
+);

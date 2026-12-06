@@ -108,6 +108,46 @@ describe("household pair", () => {
   });
 });
 
+describe("pinned household", () => {
+  const serviceFor = (db: Db, emails: readonly string[], currency = "CHF") =>
+    createExpensesService(db, {
+      isMember: (email) => email !== null && emails.includes(email),
+      currency,
+    });
+
+  test("once money is recorded the pair is pinned; a changed allowlist never inherits the history", async () => {
+    await withService(async (service, db) => {
+      okValue(await service.createExpense(ANNA, sofa));
+      okValue(await service.setSalary(ANNA, NOV, 543210));
+      const changed = serviceFor(db, ["basile@example.com", "eve@example.com"]);
+      const refused = { kind: "err", error: { kind: "household_changed" } } as const;
+      expect(await changed.overview(EVE)).toEqual(refused);
+      expect(await changed.month(EVE, NOV)).toEqual(refused);
+      expect(await changed.knownFingerprints(EVE, BASILE)).toEqual(refused);
+      expect(await changed.createExpense(EVE, { ...sofa, paidBy: EVE })).toEqual(refused);
+    });
+  });
+
+  test("before anything is recorded nothing is pinned", async () => {
+    await withService(async (service, db) => {
+      okValue(await service.overview(ANNA));
+      const changed = serviceFor(db, ["basile@example.com", "eve@example.com"]);
+      expect(okValue(await changed.overview(EVE)).me).toBe(EVE);
+    });
+  });
+
+  test("the currency is pinned with the pair: stored amounts are never reread in another one", async () => {
+    await withService(async (service, db) => {
+      okValue(await service.createExpense(ANNA, sofa));
+      const euro = serviceFor(db, [...MEMBERS], "EUR");
+      expect(await euro.overview(ANNA)).toEqual({
+        kind: "err",
+        error: { kind: "currency_changed", stored: "CHF" },
+      });
+    });
+  });
+});
+
 describe("expenses", () => {
   test("create, then the month shows it and the ledger owes half", async () => {
     await withService(async (service) => {
@@ -142,6 +182,27 @@ describe("expenses", () => {
       okValue(await service.updateExpense(BASILE, created.id, { date: parseDay("2026-10-31") }));
       expect(okValue(await service.month(BASILE, NOV)).expenses).toHaveLength(0);
       expect(okValue(await service.month(BASILE, OCT)).expenses).toHaveLength(1);
+    });
+  });
+
+  test("an imported expense keeps its payer: the statement it came from is theirs", async () => {
+    await withService(async (service) => {
+      okValue(await service.importRows(ANNA, { paidBy: ANNA, rows: [row()] }));
+      const [imported] = okValue(await service.month(ANNA, NOV)).expenses;
+      if (imported === undefined) throw new Error("expected the imported row");
+      expect(await service.updateExpense(BASILE, imported.id, { paidBy: BASILE })).toEqual({
+        kind: "err",
+        error: {
+          kind: "invalid_input",
+          message: "An imported expense keeps the payer of the statement it came from.",
+        },
+      });
+      const renamed = okValue(
+        await service.updateExpense(BASILE, imported.id, { paidBy: ANNA, description: "Coop" }),
+      );
+      expect(renamed.paidBy).toBe(ANNA);
+      const again = okValue(await service.importRows(ANNA, { paidBy: ANNA, rows: [row()] }));
+      expect(again).toEqual({ created: 0, skipped: 1 });
     });
   });
 

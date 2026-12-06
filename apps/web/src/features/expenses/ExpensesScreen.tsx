@@ -1,4 +1,10 @@
-import { type Month, partnerOf, salaryNudge, settleUpState } from "@hejmly/app-expenses/shared";
+import {
+  loadProblem,
+  type Month,
+  partnerOf,
+  salaryNudge,
+  settleUpState,
+} from "@hejmly/app-expenses/shared";
 import {
   BalanceCard,
   dockPrimaryClass,
@@ -19,6 +25,7 @@ import { toast } from "sonner";
 
 import { BottomNav } from "@/components/BottomNav";
 import { ConfirmDrawer } from "@/components/ConfirmDrawer";
+import { ExpensesApiError } from "@/lib/expenses-api";
 import { overviewQuery } from "./cache.ts";
 import {
   ExpenseDrawer,
@@ -89,21 +96,26 @@ export const ExpensesScreen = (): ReactElement => {
   }
 
   if (overview.data === undefined) {
+    const problem = loadProblem(
+      overview.error instanceof ExpensesApiError ? overview.error.kind : null,
+    );
     return (
       <Shell>
         <div className="flex flex-1 flex-col items-center justify-center gap-4 px-8 text-center">
           <WarningCircleIcon size={40} weight="fill" className="text-slate-300" />
           <div>
-            <p className="text-base font-medium text-slate-900">Couldn't load expenses</p>
-            <p className="mt-1 text-sm text-slate-500">Check your connection and try again.</p>
+            <p className="text-base font-medium text-slate-900">{problem.title}</p>
+            <p className="mt-1 text-sm text-slate-500">{problem.hint}</p>
           </div>
-          <button
-            type="button"
-            onClick={() => void overview.refetch()}
-            className="flex min-h-11 items-center justify-center rounded-2xl bg-slate-900 px-6 text-base font-medium text-white transition active:scale-[0.98]"
-          >
-            Try again
-          </button>
+          {problem.retry && (
+            <button
+              type="button"
+              onClick={() => void overview.refetch()}
+              className="flex min-h-11 items-center justify-center rounded-2xl bg-slate-900 px-6 text-base font-medium text-white transition active:scale-[0.98]"
+            >
+              Try again
+            </button>
+          )}
         </div>
       </Shell>
     );

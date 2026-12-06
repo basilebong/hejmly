@@ -178,6 +178,11 @@ const PayerPicker = ({
   );
 };
 
+const importedPayerLine = (id: UserId | null, household: Household): string =>
+  id === household.me
+    ? "You, from your statement. An imported expense keeps its payer."
+    : `${household.partners.find((p) => p.id === id)?.name ?? "Your partner"}, from their statement. An imported expense keeps its payer.`;
+
 export type ExpenseFormProps = {
   mode: "add" | "edit";
   household: Household;
@@ -312,12 +317,18 @@ export const ExpenseForm = ({
           <legend id={ids.paidBy} className={fieldLabelClass}>
             Paid by
           </legend>
-          <PayerPicker
-            labelledBy={ids.paidBy}
-            household={household}
-            value={draft.paidBy}
-            onChange={(next) => set("paidBy", next)}
-          />
+          {importedOn === null ? (
+            <PayerPicker
+              labelledBy={ids.paidBy}
+              household={household}
+              value={draft.paidBy}
+              onChange={(next) => set("paidBy", next)}
+            />
+          ) : (
+            <p className="mt-1.5 text-[15px] text-slate-700">
+              {importedPayerLine(draft.paidBy, household)}
+            </p>
+          )}
           <FieldError id={`${ids.paidBy}-error`} message={errors.paidBy} />
         </fieldset>
         <fieldset>

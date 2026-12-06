@@ -211,3 +211,39 @@ export const splitHelp = (
   const share = owed(input.weights);
   return share === null ? head : `${head} ${share}`;
 };
+
+export type LoadProblem = { title: string; hint: string; retry: boolean };
+
+const HOUSEHOLD_PROBLEMS: Readonly<Record<string, LoadProblem>> = {
+  household_changed: {
+    title: "Expenses are locked to the original pair",
+    hint: "The household's members changed since the first expense. The server owner has to sort this out.",
+    retry: false,
+  },
+  currency_changed: {
+    title: "The currency setting changed",
+    hint: "Expenses were recorded in another currency. The server owner has to set it back.",
+    retry: false,
+  },
+  not_a_pair: {
+    title: "Expenses are for two people",
+    hint: "They work once exactly two household members have signed in.",
+    retry: false,
+  },
+  not_a_partner: {
+    title: "These expenses aren't shared with you",
+    hint: "Only the two partners who share them can see them.",
+    retry: false,
+  },
+};
+
+const CONNECTION_PROBLEM: LoadProblem = {
+  title: "Couldn't load expenses",
+  hint: "Check your connection and try again.",
+  retry: true,
+};
+
+export const loadProblem = (kind: string | null): LoadProblem =>
+  kind !== null && Object.hasOwn(HOUSEHOLD_PROBLEMS, kind)
+    ? (HOUSEHOLD_PROBLEMS[kind] ?? CONNECTION_PROBLEM)
+    : CONNECTION_PROBLEM;

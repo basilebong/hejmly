@@ -1,6 +1,7 @@
 import {
   defaultExpenseDay,
   type Expense,
+  loadProblem,
   type Month,
   MonthSchema,
 } from "@hejmly/app-expenses/shared";
@@ -20,6 +21,7 @@ import { type ReactElement, type ReactNode, useRef, useState } from "react";
 import * as v from "valibot";
 
 import { BottomNav } from "@/components/BottomNav";
+import { ExpensesApiError } from "@/lib/expenses-api";
 import { monthQuery } from "./cache.ts";
 import { ExpenseDrawer, type ExpenseTarget, SalaryDrawer } from "./drawers.tsx";
 import { useExpensesCacheEnv } from "./env.ts";
@@ -118,11 +120,14 @@ const MonthDetailScreen = ({ month }: { month: Month }): ReactElement => {
     );
   }
   if (detail.data === undefined) {
+    const problem = loadProblem(
+      detail.error instanceof ExpensesApiError ? detail.error.kind : null,
+    );
     return (
       <Problem
-        title="Couldn't load this month"
-        hint="Check your connection and try again."
-        onRetry={() => void detail.refetch()}
+        title={problem.retry ? "Couldn't load this month" : problem.title}
+        hint={problem.hint}
+        onRetry={problem.retry ? () => void detail.refetch() : null}
       />
     );
   }

@@ -6,6 +6,7 @@ import {
   balanceHeadline,
   defaultExpenseDay,
   diffExpense,
+  loadProblem,
   monthsSentence,
   ratioPercent,
   salaryNudge,
@@ -259,5 +260,27 @@ describe("splitHelp", () => {
     expect(splitHelp({ ...base, split: "income", weights: null }, household(), fmt)).toBe(
       "Split by that month's salaries, once both are in.",
     );
+  });
+});
+
+describe("loadProblem", () => {
+  test("household problems explain themselves and can't be retried away", () => {
+    expect(loadProblem("household_changed")).toEqual({
+      title: "Expenses are locked to the original pair",
+      hint: "The household's members changed since the first expense. The server owner has to sort this out.",
+      retry: false,
+    });
+    expect(loadProblem("currency_changed").retry).toBe(false);
+    expect(loadProblem("not_a_pair").retry).toBe(false);
+    expect(loadProblem("not_a_partner").retry).toBe(false);
+  });
+
+  test("anything else is treated as a connection problem", () => {
+    expect(loadProblem("constructor").retry).toBe(true);
+    expect(loadProblem(null)).toEqual({
+      title: "Couldn't load expenses",
+      hint: "Check your connection and try again.",
+      retry: true,
+    });
   });
 });

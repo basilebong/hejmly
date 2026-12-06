@@ -33,6 +33,7 @@ import {
 } from "../shared/index.ts";
 import {
   type ExpenseInsert,
+  expensesHousehold,
   expensesItems,
   expensesSalaries,
   expensesTransfers,
@@ -97,8 +98,31 @@ export const createExpensesService = (
     }
     const partners = [toPartner(first), toPartner(second)] as const;
     const pair: Pair = [partners[0].id, partners[1].id];
+    const pin = reader.select().from(expensesHousehold).limit(1).all()[0];
+    if (pin !== undefined) {
+      if (pin.firstUserId !== pair[0] || pin.secondUserId !== pair[1]) {
+        return err({ kind: "household_changed" });
+      }
+      if (pin.currency !== currency) return err({ kind: "currency_changed", stored: pin.currency });
+    }
     if (viewer !== pair[0] && viewer !== pair[1]) return err({ kind: "not_a_partner" });
     return ok({ pair, household: { currency, me: viewer, partners } });
+  };
+
+  const writeAccess = (tx: Tx, viewer: UserId): Result<Access, ExpensesError> => {
+    const a = access(tx, viewer);
+    if (a.kind === "err") return a;
+    tx.insert(expensesHousehold)
+      .values({
+        slot: 1,
+        firstUserId: a.value.pair[0],
+        secondUserId: a.value.pair[1],
+        currency,
+        createdAt: new Date(),
+      })
+      .onConflictDoNothing()
+      .run();
+    return a;
   };
 
   const partnerProblem = (pair: Pair, ...ids: (UserId | undefined)[]): ExpensesError | null => {
@@ -227,7 +251,7 @@ export const createExpensesService = (
     async createExpense(viewer, input) {
       const id = parseExpenseId(nextId());
       return write((tx) => {
-        const a = access(tx, viewer);
+        const a = writeAccess(tx, viewer);
         if (a.kind === "err") return a;
         const problem = partnerProblem(a.value.pair, input.paidBy);
         if (problem !== null) return err(problem);
@@ -255,10 +279,22 @@ export const createExpensesService = (
 
     async updateExpense(viewer, id, input) {
       return write((tx) => {
-        const a = access(tx, viewer);
+        const a = writeAccess(tx, viewer);
         if (a.kind === "err") return a;
         const problem = partnerProblem(a.value.pair, input.paidBy);
         if (problem !== null) return err(problem);
+        const current = readExpense(tx, id);
+        if (current === null) return err({ kind: "expense_not_found", id });
+        if (
+          current.origin === "import" &&
+          input.paidBy !== undefined &&
+          input.paidBy !== current.paidBy
+        ) {
+          return err({
+            kind: "invalid_input",
+            message: "An imported expense keeps the payer of the statement it came from.",
+          });
+        }
         const patch: Partial<ExpenseInsert> & { updatedAt: Date } = { updatedAt: new Date() };
         if (input.date !== undefined) {
           patch.date = input.date;
@@ -282,7 +318,7 @@ export const createExpensesService = (
 
     async removeExpense(viewer, id) {
       return write((tx) => {
-        const a = access(tx, viewer);
+        const a = writeAccess(tx, viewer);
         if (a.kind === "err") return a;
         const removed = tx
           .delete(expensesItems)
@@ -295,7 +331,7 @@ export const createExpensesService = (
 
     async importRows(viewer, input) {
       return write((tx) => {
-        const a = access(tx, viewer);
+        const a = writeAccess(tx, viewer);
         if (a.kind === "err") return a;
         const problem = partnerProblem(a.value.pair, input.paidBy);
         if (problem !== null) return err(problem);
@@ -350,7 +386,7 @@ export const createExpensesService = (
 
     async setSalary(viewer, month, amount) {
       return write((tx) => {
-        const a = access(tx, viewer);
+        const a = writeAccess(tx, viewer);
         if (a.kind === "err") return a;
         const updatedAt = new Date();
         tx.insert(expensesSalaries)
@@ -367,7 +403,7 @@ export const createExpensesService = (
     async createTransfer(viewer, input) {
       const id = parseTransferId(nextId());
       return write((tx) => {
-        const a = access(tx, viewer);
+        const a = writeAccess(tx, viewer);
         if (a.kind === "err") return a;
         const problem = partnerProblem(a.value.pair, input.from, input.to);
         if (problem !== null) return err(problem);
@@ -389,7 +425,7 @@ export const createExpensesService = (
 
     async removeTransfer(viewer, id) {
       return write((tx) => {
-        const a = access(tx, viewer);
+        const a = writeAccess(tx, viewer);
         if (a.kind === "err") return a;
         const removed = tx
           .delete(expensesTransfers)

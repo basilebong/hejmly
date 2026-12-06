@@ -1,5 +1,7 @@
 import { describe, expect, test } from "bun:test";
-import { cleanText } from "./text.ts";
+import * as v from "valibot";
+import { cleanText, DESCRIPTION_MAX, truncate } from "./text.ts";
+import { DescriptionSchema } from "./validation.ts";
 
 describe("cleanText", () => {
   test("trims and collapses whitespace, including newlines and tabs", () => {
@@ -22,5 +24,17 @@ describe("cleanText", () => {
 
   test("normalizes to NFC so look-alike sequences compare equal", () => {
     expect(cleanText("Café")).toBe("Café");
+  });
+});
+
+describe("truncate", () => {
+  test("counts UTF-16 units like the server's length check, and never splits an emoji", () => {
+    const text = `${"🛒".repeat(5)}${"x".repeat(300)}`;
+    const cut = truncate(text, DESCRIPTION_MAX);
+    expect(cut.length).toBeLessThanOrEqual(DESCRIPTION_MAX);
+    expect(cut.startsWith("🛒".repeat(5))).toBe(true);
+    expect(v.is(DescriptionSchema, cut)).toBe(true);
+    expect(truncate("a🛒", 2)).toBe("a");
+    expect(truncate("short", 200)).toBe("short");
   });
 });

@@ -84,6 +84,16 @@ const errorText = (error: ExpensesError): string =>
     )
     .with({ kind: "not_a_partner" }, () => "You are not one of the two partners sharing expenses.")
     .with(
+      { kind: "household_changed" },
+      () =>
+        "The household's members changed since expenses were first recorded. Expenses stay locked to the original two partners; the server owner has to resolve this.",
+    )
+    .with(
+      { kind: "currency_changed" },
+      (e) =>
+        `Expenses were recorded in ${e.stored}, but the server is now configured for another currency. Set HEJMLY_CURRENCY back to ${e.stored}.`,
+    )
+    .with(
       { kind: "partner_not_found" },
       (e) => `"${e.id}" is not a partner. Use expenses__get_overview to find the partner ids.`,
     )
