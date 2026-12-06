@@ -4,10 +4,11 @@ import {
   CookingPotIcon,
   type Icon,
   NoteIcon,
+  ReceiptIcon,
   UserIcon,
 } from "@phosphor-icons/react";
 
-export type AppRoute = "/grocery" | "/recipes" | "/todo" | "/me";
+export type AppRoute = "/grocery" | "/recipes" | "/todo" | "/expenses" | "/me";
 
 export type AppStatus = { kind: "live"; to: AppRoute } | { kind: "soon" };
 
@@ -40,6 +41,13 @@ export const APP_CATALOG: readonly AppEntry[] = [
     note: "Projects",
     icon: CheckSquareIcon,
     status: { kind: "live", to: "/todo" },
+  },
+  {
+    id: "expenses",
+    name: "Expenses",
+    note: "Split",
+    icon: ReceiptIcon,
+    status: { kind: "live", to: "/expenses" },
   },
   {
     id: "me",

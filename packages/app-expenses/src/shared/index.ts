@@ -6,6 +6,7 @@ export * from "./fingerprint.ts";
 export * from "./ids.ts";
 export * from "./ledger.ts";
 export * from "./money.ts";
+export * from "./present.ts";
 export * from "./responses.ts";
 export * from "./selection.ts";
 export * from "./statement.ts";
