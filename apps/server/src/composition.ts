@@ -95,6 +95,7 @@ export const createApp = ({
         baseURL,
         jwksOrigin,
         allowedHosts,
+        expenses: expenses.service,
         grocery: grocery.service,
         recipes: recipes.service,
         todo: todo.service,

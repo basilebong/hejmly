@@ -1,3 +1,5 @@
+import type { ExpensesService } from "@hejmly/app-expenses/server";
+import { registerExpensesTools } from "@hejmly/app-expenses/tools";
 import type {
   CleanupScheduler,
   GroceryAnnouncer,
@@ -26,6 +28,7 @@ export type McpDeps = {
   baseURL: string;
   jwksOrigin: string;
   allowedHosts: readonly string[];
+  expenses: ExpensesService;
   grocery: GroceryService;
   recipes: RecipeService;
   todo: TodoService;
@@ -40,6 +43,7 @@ export const mountMcp = ({
   baseURL,
   jwksOrigin,
   allowedHosts,
+  expenses,
   grocery,
   recipes,
   todo,
@@ -56,6 +60,7 @@ export const mountMcp = ({
       registerGroceryTools(server, { service: grocery, actor, audit, cleanup, announcer });
       registerRecipeTools(server, { service: recipes, actor, audit });
       registerTodoTools(server, { service: todo, actor, audit });
+      registerExpensesTools(server, { service: expenses, actor, audit });
     }, req),
   );
 

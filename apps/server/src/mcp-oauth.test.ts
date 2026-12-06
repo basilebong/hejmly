@@ -337,6 +337,22 @@ describe("MCP over OAuth (end-to-end)", () => {
     });
   });
 
+  test("the same token lists the expenses tools, without an import tool", async () => {
+    await withMcpServer(async ({ baseURL, cookie }) => {
+      const { accessToken } = await runClaudeOAuthFlow(baseURL, cookie);
+      const list = await callMcp(baseURL, accessToken, {
+        jsonrpc: "2.0",
+        id: 1,
+        method: "tools/list",
+      });
+      expect(list.status).toBe(200);
+      const payload = JSON.stringify(dataPayload(await list.text()));
+      expect(payload).toContain("expenses__get_overview");
+      expect(payload).toContain("expenses__set_my_salary");
+      expect(payload).not.toContain("expenses__import");
+    });
+  });
+
   test("revoking an assistant removes the consent but the live JWT survives its TTL window", async () => {
     await withMcpServer(async ({ baseURL, cookie }) => {
       const { accessToken } = await runClaudeOAuthFlow(baseURL, cookie);
