@@ -27,13 +27,7 @@ import { AppFrame } from "@/components/AppFrame";
 import { ConfirmDrawer } from "@/components/ConfirmDrawer";
 import { ExpensesApiError } from "@/lib/expenses-api";
 import { overviewQuery } from "./cache.ts";
-import {
-  ExpenseDrawer,
-  type ExpenseTarget,
-  HistoryDrawer,
-  SalaryDrawer,
-  SettleUpDrawer,
-} from "./drawers.tsx";
+import { ExpenseDrawer, type ExpenseTarget, SalaryDrawer, SettleUpDrawer } from "./drawers.tsx";
 import { useExpensesCacheEnv } from "./env.ts";
 import { clearSavedLayouts } from "./import/layouts.ts";
 import { EXPENSES_KEY } from "./keys.ts";
@@ -44,7 +38,6 @@ type Open =
   | { kind: "expense"; target: ExpenseTarget }
   | { kind: "salary"; month: Month }
   | { kind: "settle" }
-  | { kind: "history" }
   | { kind: "forget" };
 
 const ImportLink = ({ label }: { label: string }): ReactElement => (
@@ -125,14 +118,13 @@ export const ExpensesScreen = (): ReactElement => {
   const { ledger } = data;
   const nudge = salaryNudge(ledger, data);
   const settle = settleUpState(ledger);
-  const empty = ledger.months.length === 0 && data.transfers.length === 0;
+  const empty = ledger.months.length === 0 && ledger.archived.length === 0;
   const currentYear = today.slice(0, 4);
 
   return (
     <AppFrame destination="expenses">
       <ExpensesTopBar
         partnerName={partnerOf(data).name}
-        onShowHistory={() => openFrom({ kind: "history" })}
         onForgetLayouts={() => openFrom({ kind: "forget" })}
       />
       {empty ? (
@@ -144,10 +136,8 @@ export const ExpensesScreen = (): ReactElement => {
             ledger={ledger}
             nudge={nudge}
             nudgeId={nudgeId}
-            lastTransfer={data.transfers[0] ?? null}
             headingRef={heading}
             onAddSalary={(month) => openFrom({ kind: "salary", month })}
-            onShowHistory={() => openFrom({ kind: "history" })}
           />
           {ledger.months.length > 0 && (
             <>
@@ -203,7 +193,6 @@ export const ExpensesScreen = (): ReactElement => {
       <SettleUpDrawer
         env={env}
         overview={data}
-        today={today}
         open={open.kind === "settle"}
         onCheckAgain={() => void overview.refetch()}
         balance={
@@ -213,13 +202,6 @@ export const ExpensesScreen = (): ReactElement => {
               ? "unchecked"
               : "fresh"
         }
-        onClose={close}
-        onClosed={restoreFocus}
-      />
-      <HistoryDrawer
-        env={env}
-        overview={data}
-        open={open.kind === "history"}
         onClose={close}
         onClosed={restoreFocus}
       />

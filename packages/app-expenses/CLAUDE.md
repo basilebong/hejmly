@@ -2,16 +2,19 @@
 
 Shared expenses for a household of exactly two people: a **50/50** list and a
 **by-salary** list where each month's split follows that month's salaries,
-plus **settle-up transfers**. Exports FOUR subpaths:
+**settled month by month**. Exports FOUR subpaths:
 
 - `./shared` — isomorphic: branded `Day` / `Month` / `ExpenseId` /
-  `TransferId` / `Fingerprint`, money parsing and formatting, the ledger
-  (`computeLedger`, `summarizeMonth`, `balanceWithTransfer`), the CSV reader
-  and column mapper, fingerprints, import selection, form drafts, Valibot
-  input schemas and the response schemas.
+  `Fingerprint`, money parsing and formatting, `dayInZone`, the ledger
+  (`computeLedger`, `summarizeMonth`, `monthSettleability`,
+  `monthUnsettleability`, `monthLock`), the CSV reader and column mapper,
+  fingerprints, import selection, form drafts, Valibot input schemas and the
+  response schemas.
 - `./server` — Drizzle `expenses_items` / `expenses_salaries` /
-  `expenses_transfers` / `expenses_household`, a service returning `Result<T, ExpensesError>`, Hono
-  routes at `/api/expenses`.
+  `expenses_settlements` / `expenses_household`, a service returning
+  `Result<T, ExpensesError>`, Hono routes at `/api/expenses`, and
+  `createSettlementPurger` (embedded Bunqueue, every 15 minutes and once at
+  startup).
 - `./tools` — MCP `expenses__*` tools.
 - `./ui` — presentational React components.
 
@@ -30,10 +33,12 @@ plus **settle-up transfers**. Exports FOUR subpaths:
   There is no in-app way to re-pin; it is a deliberate manual DB change.
 - **Integrity lives in SQLite too.** CHECKs: `amount > 0`, known `split`,
   `month = substr(date, 1, 7)`, `origin = 'import'` ⇔ `fingerprint` set,
-  transfer `from ≠ to`, salary `amount ≥ 0`. The payer, salary and transfer
-  user FKs are `ON DELETE RESTRICT`: deleting a person must never silently
-  rewrite the money history. `created_by_user_id` is `SET NULL` and shows up as
-  "Former member".
+  salary `amount ≥ 0`; a settlement's `month` is `YYYY-MM`, its amount is `0`
+  with no direction or `> 0` from one partner to the other, `total ≥ 0`,
+  `purge_at > settled_at` and `purged_at ≥ settled_at`. The payer, salary and
+  settlement direction FKs are `ON DELETE RESTRICT`: deleting a person must
+  never silently rewrite the money history. `created_by_user_id` and
+  `settled_by_user_id` are `SET NULL`; the former shows up as "Former member".
 - **Money is integer minor units** (`MAX_AMOUNT` caps it) in the single
   `HEJMLY_CURRENCY`. `parseMoneyInput` never rounds; a third decimal is an
   error.
@@ -41,9 +46,27 @@ plus **settle-up transfers**. Exports FOUR subpaths:
   `floor(amount × theirSalary / total)` in BigInt, so the payer absorbs the
   sub-cent. A by-salary expense in a month missing either salary is
   **waiting**: it is not in the balance until both salaries exist. The balance
-  is `Σ owed shares − transfers`. `computeLedger` is the only implementation;
-  the web's optimistic updates call it (or `balanceWithTransfer`), never a
-  copy.
+  is `Σ owed shares` over **open** months only. `computeLedger` and
+  `summarizeMonth` are the only implementation; the web's optimistic updates
+  call them, never a copy.
+- **Settling is per month.** `expenses_settlements` has one row per settled
+  month holding its balance (`from`/`to`/`amount`) and `total` at settling
+  time. A month is settleable only if it has ended (`month <` the current
+  month in `HEJMLY_TIMEZONE`, via `dayInZone` and the injected `now`), has
+  expenses and nothing waiting; `monthSettleability` decides it for both the
+  server's errors and the UI's disabled states. Settle requests carry the
+  balance the person saw; a mismatch is `settlement_stale` (409).
+- **Settled months are locked.** Every write that touches a settled or
+  archived month (create, update from or to it, remove, import, salary) is
+  `month_locked` (409); `lockedAmong` in the service is the one check.
+  `unsettleMonth` reopens a month only while `now < purge_at`.
+- **Settled details are purged.** `SETTLEMENT_RETENTION_MS` (7 days) after
+  settling, `purgeDue` deletes the month's `expenses_items` and
+  `expenses_salaries` and sets `purged_at`. What stays is a tombstone: month,
+  `settled_at`, `purged_at`, `total` and the settlement. It is idempotent and
+  not viewer-scoped. After a purge, `apps/server` prunes idempotency rows older
+  than 24 h (they hold JSON response bodies) and truncates the WAL; core turns
+  on `secure_delete`, so freed pages are overwritten. Logs name months only.
 - **CSV never reaches the server.** The browser decodes, parses, maps and
   fingerprints the file (`decodeCsv` → `parseCsv` → `applyMapping` →
   `fingerprintDebits`). For the duplicate check it downloads the payer's
@@ -73,10 +96,12 @@ plus **settle-up transfers**. Exports FOUR subpaths:
   stored copy would be salaries and bank lines on a shared device.
 - **MCP surface.** There is no import tool. Salaries go out only as
   percentages (`redactWeights`). `expenses__set_my_salary` writes only the
-  caller's own salary. Descriptions in tool output are JSON-quoted, and the
-  model is told they are untrusted bank text. Amounts come in as decimal
-  strings through `parseMoneyInput` and are re-validated with the HTTP
-  schemas.
+  caller's own salary. `expenses__settle_month` / `expenses__settle_all` are
+  destructive: their descriptions say settling locks the month, deletes its
+  details 7 days later and needs the user's confirmation. Descriptions in
+  tool output are JSON-quoted, and the model is told they are untrusted bank
+  text. Amounts come in as decimal strings through `parseMoneyInput` and are
+  re-validated with the HTTP schemas.
 - **Transactions.** Writes use `{ behavior: "immediate" }` and reads use
   `"deferred"`. bun:sqlite transactions are synchronous in Drizzle, so the
   callback must not `await`.

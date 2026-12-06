@@ -2,12 +2,12 @@ import { describe, expect, test } from "bun:test";
 import * as v from "valibot";
 import {
   CreateExpenseInputSchema,
-  CreateTransferInputSchema,
   DescriptionSchema,
   ImportInputSchema,
   InputMonthSchema,
   MAX_IMPORT_ROWS,
   SalaryInputSchema,
+  SettleInputSchema,
   UpdateExpenseInputSchema,
 } from "./validation.ts";
 
@@ -96,11 +96,22 @@ describe("SalaryInputSchema", () => {
   });
 });
 
-describe("CreateTransferInputSchema", () => {
-  test("from and to must differ", () => {
-    const t = { date: "2026-11-30", from: "u_a", to: "u_b", amount: 100 };
-    expect(v.is(CreateTransferInputSchema, t)).toBe(true);
-    expect(v.is(CreateTransferInputSchema, { ...t, to: "u_a" })).toBe(false);
+describe("SettleInputSchema", () => {
+  test("names the balance the person saw: even, or who owes whom how much", () => {
+    const owes = { kind: "owes", from: "u_a", to: "u_b", amount: 100 };
+    expect(v.is(SettleInputSchema, { expected: { kind: "even" } })).toBe(true);
+    expect(v.is(SettleInputSchema, { expected: owes })).toBe(true);
+    expect(v.is(SettleInputSchema, { expected: { ...owes, amount: 99_999_999_999 } })).toBe(true);
+  });
+
+  test("refuses a missing, zero, fractional or self-owed balance", () => {
+    const owes = { kind: "owes", from: "u_a", to: "u_b", amount: 100 };
+    expect(v.is(SettleInputSchema, {})).toBe(false);
+    expect(v.is(SettleInputSchema, { expected: null })).toBe(false);
+    expect(v.is(SettleInputSchema, { expected: { ...owes, amount: 0 } })).toBe(false);
+    expect(v.is(SettleInputSchema, { expected: { ...owes, amount: 1.5 } })).toBe(false);
+    expect(v.is(SettleInputSchema, { expected: { ...owes, to: "u_a" } })).toBe(false);
+    expect(v.is(SettleInputSchema, { expected: { kind: "settled" } })).toBe(false);
   });
 });
 

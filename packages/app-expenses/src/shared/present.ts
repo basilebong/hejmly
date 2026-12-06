@@ -3,10 +3,8 @@ import { match } from "ts-pattern";
 import { type Day, dayFromParts, type Month, monthOf } from "./calendar.ts";
 import {
   type Balance,
-  balanceWithTransfer,
   type Ledger,
   type LedgerExpense,
-  type LedgerTransfer,
   type Pair,
   shareOf,
   type Weights,
@@ -31,19 +29,6 @@ const nameOf = (id: UserId, household: Household): string =>
 export type BalanceHeadline =
   | { kind: "even"; text: string }
   | { kind: "owes"; text: string; debtor: UserId; amount: number };
-
-export const afterRemovingTransfer = (
-  transfer: LedgerTransfer,
-  balance: Balance,
-  household: Household,
-  format: (minor: number) => string,
-): string => {
-  const after = balanceWithTransfer(pairOf(household), balance, transfer, "remove");
-  const headline = balanceHeadline(after, household);
-  return headline.kind === "even"
-    ? "Afterwards you're even."
-    : `Afterwards: ${headline.text} ${format(headline.amount)}.`;
-};
 
 export const monthShareText = (
   balance: Balance,
@@ -142,23 +127,18 @@ export const salaryNudge = (ledger: Ledger, household: Household): SalaryNudge =
 };
 
 export type SettleUpState =
-  | { kind: "even"; waiting: Month[] }
-  | { kind: "ready"; from: UserId; to: UserId; amount: number; waiting: Month[] };
+  | { kind: "nothing"; waiting: Month[] }
+  | { kind: "ready"; months: Month[]; balance: Balance; waiting: Month[] };
 
 export const settleUpState = (ledger: Ledger): SettleUpState =>
-  match(ledger.balance)
-    .with({ kind: "even" }, (): SettleUpState => ({ kind: "even", waiting: ledger.waitingMonths }))
-    .with(
-      { kind: "owes" },
-      (b): SettleUpState => ({
+  ledger.settleable.months.length === 0
+    ? { kind: "nothing", waiting: ledger.waitingMonths }
+    : {
         kind: "ready",
-        from: b.from,
-        to: b.to,
-        amount: b.amount,
+        months: ledger.settleable.months,
+        balance: ledger.settleable.balance,
         waiting: ledger.waitingMonths,
-      }),
-    )
-    .exhaustive();
+      };
 
 const lastDayOf = (month: Month): Day => {
   const y = Number(month.slice(0, 4));

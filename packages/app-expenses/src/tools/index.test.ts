@@ -9,10 +9,11 @@ import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import * as v from "valibot";
 import { createExpensesService } from "../server/index.ts";
-import { parseMonth } from "../shared/index.ts";
+import { parseMonth, SETTLEMENT_RETENTION_MS } from "../shared/index.ts";
 import { registerExpensesTools } from "./index.ts";
 
 const ALLOWED = "basile@example.com,anna@example.com";
+const NOW = new Date("2026-12-10T12:00:00Z");
 
 const seed = async (auth: Auth, name: string, email: string): Promise<UserId> => {
   const ctx = await auth.$context;
@@ -22,13 +23,18 @@ const seed = async (auth: Auth, name: string, email: string): Promise<UserId> =>
 
 type Ctx = { client: Client; basile: UserId; anna: UserId; db: Db };
 
+const serviceFor = (db: Db, now: Date = NOW) =>
+  createExpensesService(db, {
+    isMember: (email) => isAllowedEmail(parseAllowedEmails(ALLOWED), email),
+    currency: "CHF",
+    timeZone: "Europe/Zurich",
+    now: () => now,
+  });
+
 const connect = async (db: Db, actor: UserId): Promise<Client> => {
   const server = new McpServer({ name: "Hejmly-test", version: "1.0.0" });
   registerExpensesTools(server, {
-    service: createExpensesService(db, {
-      isMember: (email) => isAllowedEmail(parseAllowedEmails(ALLOWED), email),
-      currency: "CHF",
-    }),
+    service: serviceFor(db),
     actor,
     audit: createAuditRecorder(db),
   });
@@ -75,10 +81,11 @@ describe("tool surface", () => {
         "expenses__add_expense",
         "expenses__get_month",
         "expenses__get_overview",
-        "expenses__record_transfer",
         "expenses__remove_expense",
-        "expenses__remove_transfer",
         "expenses__set_my_salary",
+        "expenses__settle_all",
+        "expenses__settle_month",
+        "expenses__unsettle_month",
         "expenses__update_expense",
       ]);
       for (const n of names) expect(n).toMatch(/^[a-zA-Z0-9_-]{1,64}$/);
@@ -98,11 +105,16 @@ describe("tool surface", () => {
     });
   });
 
-  test("the transfer tool says waiting months are not in the balance yet", async () => {
+  test("settle tools warn that settling locks the month and deletes its details", async () => {
     await withClient(async ({ client }) => {
       const { tools } = await client.listTools();
-      const transfer = tools.find((t) => t.name === "expenses__record_transfer");
-      expect(transfer?.description).toContain("waiting");
+      for (const name of ["expenses__settle_month", "expenses__settle_all"]) {
+        const description = tools.find((t) => t.name === name)?.description ?? "";
+        expect({ name, locks: description.includes("locks") }).toEqual({ name, locks: true });
+        expect(description).toContain("permanently deleted 7 days later");
+        expect(description).toContain("waiting for salaries");
+        expect(description).toContain("Confirm with the user");
+      }
     });
   });
 
@@ -122,8 +134,9 @@ describe("tool surface", () => {
         expenses__update_expense: [false, true],
         expenses__remove_expense: [false, true],
         expenses__set_my_salary: [false, true],
-        expenses__record_transfer: [false, false],
-        expenses__remove_transfer: [false, true],
+        expenses__settle_month: [false, true],
+        expenses__settle_all: [false, true],
+        expenses__unsettle_month: [false, false],
       });
     });
   });
@@ -238,7 +251,7 @@ describe("salaries stay private to the assistant", () => {
   });
 });
 
-describe("months and transfers", () => {
+describe("months and settlements", () => {
   test("get_month lists the month's expenses with descriptions quoted as data", async () => {
     await withClient(async ({ client, basile }) => {
       await call(client, "expenses__add_expense", {
@@ -254,20 +267,100 @@ describe("months and transfers", () => {
     });
   });
 
-  test("record and remove a settle-up transfer", async () => {
-    await withClient(async ({ client, basile, anna }) => {
-      const r = await call(client, "expenses__record_transfer", {
-        date: "2026-11-30",
-        from: anna,
-        to: basile,
-        amount: "50",
+  test("settle a month, see it locked, reopen it, then settle everything", async () => {
+    await withClient(async ({ client, basile, db }) => {
+      await call(client, "expenses__add_expense", {
+        date: "2026-11-03",
+        description: "Sofa",
+        amount: "100",
+        paidBy: basile,
+        split: "equal",
       });
-      expect(r.isError).toBeFalsy();
-      const t = v.parse(v.object({ transfer: v.object({ id: v.string() }) }), r.structuredContent);
-      const removed = await call(client, "expenses__remove_transfer", {
-        transferId: t.transfer.id,
+      let overview = await call(client, "expenses__get_overview");
+      expect(overview.structuredContent).toMatchObject({
+        settleable: { months: ["2026-11"] },
+        months: [{ month: "2026-11", status: { kind: "open" } }],
       });
-      expect(removed.isError).toBeFalsy();
+      expect(textOf(overview)).toContain("Ready to settle: 2026-11");
+
+      const settled = await call(client, "expenses__settle_month", { month: "2026-11" });
+      expect(settled.isError).toBeFalsy();
+      expect(settled.structuredContent).toMatchObject({
+        summary: { month: "2026-11", status: { kind: "settled" } },
+      });
+      expect(textOf(settled)).toContain("permanently deleted");
+
+      const locked = await call(client, "expenses__add_expense", {
+        date: "2026-11-04",
+        description: "Lamp",
+        amount: "10",
+        paidBy: basile,
+        split: "equal",
+      });
+      expect(locked.isError).toBe(true);
+      expect(locked.structuredContent).toEqual({
+        error: { kind: "month_locked", months: [{ month: "2026-11", status: "settled" }] },
+      });
+
+      overview = await call(client, "expenses__get_overview");
+      expect(textOf(overview)).toContain("2026-11 (settled");
+
+      const reopened = await call(client, "expenses__unsettle_month", { month: "2026-11" });
+      expect(reopened.structuredContent).toMatchObject({ summary: { status: { kind: "open" } } });
+
+      const all = await call(client, "expenses__settle_all");
+      expect(all.structuredContent).toMatchObject({ months: [{ month: "2026-11" }] });
+      expect(auditActions(db)).toEqual([
+        "expenses__add_expense",
+        "expenses__get_overview",
+        "expenses__settle_month",
+        "expenses__add_expense",
+        "expenses__get_overview",
+        "expenses__unsettle_month",
+        "expenses__settle_all",
+      ]);
+    });
+  });
+
+  test("refusals say why: the current month, nothing to settle", async () => {
+    await withClient(async ({ client }) => {
+      const current = await call(client, "expenses__settle_month", { month: "2026-12" });
+      expect(current.isError).toBe(true);
+      expect(current.structuredContent).toEqual({
+        error: { kind: "month_not_settleable", month: "2026-12", reason: "not_ended" },
+      });
+      expect(textOf(current)).toContain("has not ended");
+      const nothing = await call(client, "expenses__settle_all");
+      expect(nothing.structuredContent).toEqual({ error: { kind: "nothing_to_settle" } });
+    });
+  });
+
+  test("an archived month is a tombstone with no expenses", async () => {
+    await withClient(async ({ client, basile, db }) => {
+      await call(client, "expenses__add_expense", {
+        date: "2026-11-03",
+        description: "Sofa",
+        amount: "100",
+        paidBy: basile,
+        split: "equal",
+      });
+      await call(client, "expenses__settle_month", { month: "2026-11" });
+      const later = new Date(NOW.getTime() + SETTLEMENT_RETENTION_MS);
+      expect(await serviceFor(db, later).purgeDue(later)).toEqual({
+        kind: "ok",
+        value: [parseMonth("2026-11")],
+      });
+      const month = await call(client, "expenses__get_month", { month: "2026-11" });
+      expect(month.structuredContent).toMatchObject({
+        expenses: [],
+        summary: { status: { kind: "archived", total: 10000 } },
+      });
+      expect(textOf(month)).toContain("details were deleted");
+      const overview = await call(client, "expenses__get_overview");
+      expect(overview.structuredContent).toMatchObject({
+        archived: [{ month: "2026-11", total: 10000 }],
+      });
+      expect(textOf(overview)).toContain("Archived: 2026-11");
     });
   });
 

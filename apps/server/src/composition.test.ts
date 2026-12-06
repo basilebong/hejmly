@@ -69,7 +69,11 @@ const appFor = (
     audit: createAuditRecorder(db),
     assistants: { service: createAssistantsService(db) },
     expenses: {
-      service: createExpensesService(db, { isMember: membership.allowsEmail, currency: "CHF" }),
+      service: createExpensesService(db, {
+        isMember: membership.allowsEmail,
+        currency: "CHF",
+        timeZone: "Europe/Zurich",
+      }),
     },
     grocery: groceryFor(db),
     recipes: { service: createRecipeService(db) },
@@ -165,7 +169,8 @@ describe("composition", () => {
         },
       },
       { path: "/api/expenses/imports", body: { paidBy: "u1", rows: [] } },
-      { path: "/api/expenses/transfers", body: { from: "u1", to: "u2", amount: 1 } },
+      { path: "/api/expenses/settlements", body: { expected: { kind: "even" } } },
+      { path: "/api/expenses/months/2026-11/settlement", body: { expected: { kind: "even" } } },
       { path: "/api/push/subscriptions", body: { endpoint: "https://fcm.googleapis.com/x" } },
       { path: "/api/push/subscriptions/check", body: { endpoint: "https://fcm.googleapis.com/x" } },
     ];

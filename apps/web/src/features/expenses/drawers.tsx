@@ -1,5 +1,4 @@
 import {
-  afterRemovingTransfer,
   amountForInput,
   type CreateExpenseInput,
   type Day,
@@ -18,7 +17,6 @@ import {
   monthOf,
   partnerOf,
   settleUpState,
-  type Transfer,
   type Weights,
 } from "@hejmly/app-expenses/shared";
 import {
@@ -28,7 +26,6 @@ import {
   moneyParts,
   monthName,
   SalaryForm,
-  SettleHistoryList,
   SettleUpForm,
 } from "@hejmly/app-expenses/ui";
 import { type QueryClient, useMutation, useQuery } from "@tanstack/react-query";
@@ -39,12 +36,11 @@ import { ConfirmDrawer } from "@/components/ConfirmDrawer";
 import { FormDrawer } from "@/components/FormDrawer";
 import {
   createExpenseMutation,
-  createTransferMutation,
   type ExpensesCacheEnv,
   monthQuery,
   removeExpenseMutation,
-  removeTransferMutation,
   setSalaryMutation,
+  settleAllMutation,
   updateExpenseMutation,
 } from "./cache.ts";
 import { monthKey, OVERVIEW_KEY } from "./keys.ts";
@@ -263,7 +259,6 @@ export const SalaryDrawer = ({
 type SettleUpDrawerProps = {
   env: ExpensesCacheEnv;
   overview: ExpensesOverview;
-  today: Day;
   open: boolean;
   balance: BalanceFreshness;
   onCheckAgain: () => void;
@@ -283,25 +278,22 @@ const copyAmount = async (plain: string): Promise<void> => {
 export const SettleUpDrawer = ({
   env,
   overview,
-  today,
   open,
   balance,
   onCheckAgain,
   onClose,
   onClosed,
 }: SettleUpDrawerProps): ReactElement => {
-  const record = useMutation(createTransferMutation(env));
+  const settle = useMutation(settleAllMutation(env));
   const state = settleUpState(overview.ledger);
   return (
     <FormDrawer
       open={open}
-      title={state.kind === "even" ? "You're even" : "Settle up"}
+      title={state.kind === "nothing" ? "Nothing to settle" : "Settle up"}
       description={
-        state.kind === "even"
-          ? "Nothing to settle right now."
-          : state.from === overview.me
-            ? "Hejmly doesn't move money. Make the transfer in your banking app, then record it here."
-            : `Hejmly doesn't move money. When ${partnerOf(overview).name}'s transfer arrives, record it here.`
+        state.kind === "nothing"
+          ? "Months can be settled once they have ended."
+          : "Hejmly doesn't move money. Pay in your banking app, then settle the months here."
       }
       onClose={onClose}
       onClosed={onClosed}
@@ -309,87 +301,19 @@ export const SettleUpDrawer = ({
       <SettleUpForm
         state={state}
         household={overview}
-        today={today}
         balance={balance}
         onCheckAgain={onCheckAgain}
         onCopy={(plain) => void copyAmount(plain)}
-        onRecord={(date) => {
+        onSettle={() => {
           if (state.kind !== "ready") return;
-          record.mutate(
-            {
-              input: { date, from: state.from, to: state.to, amount: state.amount },
-              key: newKey(),
-            },
-            { onSuccess: () => toast.success("Settle-up recorded") },
+          settle.mutate(
+            { expected: state.balance },
+            { onSuccess: () => toast.success("Months settled") },
           );
           onClose();
         }}
         onClose={onClose}
       />
     </FormDrawer>
-  );
-};
-
-type HistoryDrawerProps = {
-  env: ExpensesCacheEnv;
-  overview: ExpensesOverview;
-  open: boolean;
-  onClose: () => void;
-  onClosed: () => void;
-};
-
-export const HistoryDrawer = ({
-  env,
-  overview,
-  open,
-  onClose,
-  onClosed,
-}: HistoryDrawerProps): ReactElement => {
-  const [confirming, setConfirming] = useState<Transfer | null>(null);
-  const remove = useMutation(removeTransferMutation(env));
-  return (
-    <>
-      <FormDrawer
-        open={open}
-        title="Settle-ups"
-        description="Remove one only if it was recorded by mistake."
-        onClose={onClose}
-        onClosed={() => {
-          if (confirming === null) onClosed();
-        }}
-      >
-        <div className="min-h-0 flex-1 overflow-y-auto pb-[max(env(safe-area-inset-bottom),1rem)]">
-          <SettleHistoryList
-            transfers={overview.transfers}
-            household={overview}
-            onRemove={(t) => {
-              setConfirming(t);
-              onClose();
-            }}
-          />
-        </div>
-      </FormDrawer>
-      <ConfirmDrawer
-        open={confirming !== null}
-        title="Remove this settle-up?"
-        description={
-          confirming === null
-            ? ""
-            : `${afterRemovingTransfer(confirming, overview.ledger.balance, overview, (n) => money(n, overview.currency))} Use this only if it was recorded by mistake.`
-        }
-        confirmLabel="Remove settle-up"
-        onConfirm={() => {
-          if (confirming !== null) {
-            remove.mutate(
-              { id: confirming.id },
-              { onSuccess: () => toast.success("Settle-up removed") },
-            );
-          }
-          setConfirming(null);
-        }}
-        onClose={() => setConfirming(null)}
-        onClosed={onClosed}
-      />
-    </>
   );
 };

@@ -123,6 +123,7 @@ const withMcpServer = async (
               service: createExpensesService(db, {
                 isMember: current.membership.allowsEmail,
                 currency: "CHF",
+                timeZone: "Europe/Zurich",
               }),
             },
             grocery: {

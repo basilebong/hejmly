@@ -9,7 +9,6 @@ export type Pair = readonly [UserId, UserId];
 
 export type LedgerExpense = { amount: number; paidBy: UserId; split: Split; month: Month };
 export type SalaryEntry = { userId: UserId; month: Month; amount: number };
-export type LedgerTransfer = { from: UserId; to: UserId; amount: number };
 
 export type Weights =
   | { kind: "ready"; salaries: readonly [number, number] }
@@ -23,6 +22,37 @@ export type Share =
 
 export type Balance = { kind: "even" } | { kind: "owes"; from: UserId; to: UserId; amount: number };
 
+export const SETTLEMENT_RETENTION_MS = 7 * 24 * 60 * 60 * 1000;
+
+export type SettledStatus = {
+  kind: "settled";
+  settledAt: number;
+  purgeAt: number;
+  settlement: Balance;
+};
+
+export type ArchivedStatus = {
+  kind: "archived";
+  settledAt: number;
+  purgedAt: number;
+  total: number;
+  settlement: Balance;
+};
+
+export type MonthStatus = { kind: "open" } | SettledStatus | ArchivedStatus;
+
+export type ClosedMonth = { month: Month; status: SettledStatus | ArchivedStatus };
+
+export type ArchivedMonth = {
+  month: Month;
+  settledAt: number;
+  purgedAt: number;
+  total: number;
+  settlement: Balance;
+};
+
+export type MonthLock = "settled" | "archived";
+
 export type MonthSummary = {
   month: Month;
   total: number;
@@ -32,14 +62,30 @@ export type MonthSummary = {
   outsideTotal: number;
   weights: Weights;
   balance: Balance;
+  status: MonthStatus;
 };
+
+export type Settleable = { months: Month[]; balance: Balance };
 
 export type Ledger = {
   balance: Balance;
   months: MonthSummary[];
   waitingMonths: Month[];
-  ignoredTransfers: number;
+  settleable: Settleable;
+  archived: ArchivedMonth[];
 };
+
+export type Settleability =
+  | { kind: "settleable"; balance: Balance }
+  | { kind: "not_ended" }
+  | { kind: "empty" }
+  | { kind: "waiting" }
+  | { kind: "settled" }
+  | { kind: "archived" };
+
+export type UnsettleableReason = Exclude<Settleability["kind"], "settleable">;
+
+export type Unsettleability = { kind: "unsettleable" } | { kind: "open" } | { kind: "archived" };
 
 export const otherPartner = (pair: Pair, id: UserId): UserId | null => {
   if (id === pair[0]) return pair[1];
@@ -94,7 +140,7 @@ const balanceFrom = (pair: Pair, secondOwesFirst: number): Balance => {
     : { kind: "owes", from: pair[0], to: pair[1], amount: -secondOwesFirst };
 };
 
-type MonthTally = { summary: Omit<MonthSummary, "balance">; net: number };
+type MonthTally = { summary: Omit<MonthSummary, "balance" | "status">; net: number };
 
 const tallyMonth = (
   month: Month,
@@ -137,6 +183,7 @@ export const summarizeMonth = (
   pair: Pair,
   expenses: readonly LedgerExpense[],
   salaries: readonly SalaryEntry[],
+  status: MonthStatus,
 ): MonthSummary => {
   const { summary, net } = tallyMonth(
     month,
@@ -144,14 +191,59 @@ export const summarizeMonth = (
     expenses.filter((e) => e.month === month),
     salaries,
   );
-  return { ...summary, balance: balanceFrom(pair, net) };
+  return { ...summary, balance: balanceFrom(pair, net), status };
 };
+
+export const sameBalance = (a: Balance, b: Balance): boolean =>
+  match([a, b] as const)
+    .with([{ kind: "even" }, { kind: "even" }], () => true)
+    .with(
+      [{ kind: "owes" }, { kind: "owes" }],
+      ([x, y]) => x.from === y.from && x.to === y.to && x.amount === y.amount,
+    )
+    .otherwise(() => false);
+
+export const statusOf = (closed: readonly ClosedMonth[], month: Month): MonthStatus =>
+  closed.find((c) => c.month === month)?.status ?? { kind: "open" };
+
+export const monthLock = (status: MonthStatus): MonthLock | null =>
+  match(status)
+    .with({ kind: "open" }, () => null)
+    .with({ kind: "settled" }, (): MonthLock => "settled")
+    .with({ kind: "archived" }, (): MonthLock => "archived")
+    .exhaustive();
+
+export const monthSettleability = (summary: MonthSummary, currentMonth: Month): Settleability =>
+  match(summary.status)
+    .with({ kind: "settled" }, (): Settleability => ({ kind: "settled" }))
+    .with({ kind: "archived" }, (): Settleability => ({ kind: "archived" }))
+    .with({ kind: "open" }, (): Settleability => {
+      if (summary.month >= currentMonth) return { kind: "not_ended" };
+      if (summary.total === 0) return { kind: "empty" };
+      if (summary.waitingTotal > 0) return { kind: "waiting" };
+      return { kind: "settleable", balance: summary.balance };
+    })
+    .exhaustive();
+
+export const monthUnsettleability = (status: MonthStatus, now: Date): Unsettleability =>
+  match(status)
+    .with({ kind: "open" }, (): Unsettleability => ({ kind: "open" }))
+    .with({ kind: "archived" }, (): Unsettleability => ({ kind: "archived" }))
+    .with(
+      { kind: "settled" },
+      (s): Unsettleability =>
+        now.getTime() < s.purgeAt ? { kind: "unsettleable" } : { kind: "archived" },
+    )
+    .exhaustive();
+
+const newestFirst = (a: Month, b: Month): number => (a < b ? 1 : a > b ? -1 : 0);
 
 export const computeLedger = (
   pair: Pair,
   expenses: readonly LedgerExpense[],
   salaries: readonly SalaryEntry[],
-  transfers: readonly LedgerTransfer[],
+  closed: readonly ClosedMonth[],
+  currentMonth: Month,
 ): Ledger => {
   const byMonth = new Map<Month, LedgerExpense[]>();
   for (const e of expenses) {
@@ -159,46 +251,50 @@ export const computeLedger = (
     if (list === undefined) byMonth.set(e.month, [e]);
     else list.push(e);
   }
-  const months = [...byMonth.keys()].sort((a, b) => (a < b ? 1 : a > b ? -1 : 0));
+  const months = [...byMonth.keys()].sort(newestFirst);
 
   let net = 0;
+  let settleableNet = 0;
   const summaries: MonthSummary[] = [];
+  const settleableMonths: Month[] = [];
   for (const month of months) {
     const tally = tallyMonth(month, pair, byMonth.get(month) ?? [], salaries);
-    net += tally.net;
-    summaries.push({ ...tally.summary, balance: balanceFrom(pair, tally.net) });
+    const summary: MonthSummary = {
+      ...tally.summary,
+      balance: balanceFrom(pair, tally.net),
+      status: statusOf(closed, month),
+    };
+    summaries.push(summary);
+    if (summary.status.kind === "open") net += tally.net;
+    if (monthSettleability(summary, currentMonth).kind === "settleable") {
+      settleableNet += tally.net;
+      settleableMonths.push(month);
+    }
   }
 
-  let ignoredTransfers = 0;
-  for (const t of transfers) {
-    if (otherPartner(pair, t.from) !== t.to) {
-      ignoredTransfers += 1;
-      continue;
-    }
-    net -= signedToward(pair, { debtor: t.from, amount: t.amount });
-  }
+  const archived = closed
+    .flatMap((c): ArchivedMonth[] =>
+      c.status.kind === "archived"
+        ? [
+            {
+              month: c.month,
+              settledAt: c.status.settledAt,
+              purgedAt: c.status.purgedAt,
+              total: c.status.total,
+              settlement: c.status.settlement,
+            },
+          ]
+        : [],
+    )
+    .sort((a, b) => newestFirst(a.month, b.month));
 
   return {
     balance: balanceFrom(pair, net),
     months: summaries,
-    waitingMonths: summaries.filter((s) => s.waitingTotal > 0).map((s) => s.month),
-    ignoredTransfers,
+    waitingMonths: summaries
+      .filter((s) => s.status.kind === "open" && s.waitingTotal > 0)
+      .map((s) => s.month),
+    settleable: { months: settleableMonths, balance: balanceFrom(pair, settleableNet) },
+    archived,
   };
-};
-
-const netOf = (pair: Pair, balance: Balance): number =>
-  match(balance)
-    .with({ kind: "even" }, () => 0)
-    .with({ kind: "owes" }, (o) => signedToward(pair, { debtor: o.from, amount: o.amount }))
-    .exhaustive();
-
-export const balanceWithTransfer = (
-  pair: Pair,
-  balance: Balance,
-  transfer: LedgerTransfer,
-  change: "add" | "remove",
-): Balance => {
-  if (otherPartner(pair, transfer.from) !== transfer.to) return balance;
-  const delta = signedToward(pair, { debtor: transfer.from, amount: transfer.amount });
-  return balanceFrom(pair, netOf(pair, balance) + (change === "add" ? -delta : delta));
 };

@@ -1,13 +1,16 @@
 import type { Db } from "@hejmly/core/server";
-import { and, desc, eq, isNotNull, lt } from "@hejmly/core/server/drizzle";
+import { and, desc, eq, isNotNull, isNull, lt, lte } from "@hejmly/core/server/drizzle";
 import { users } from "@hejmly/core/server/schema";
 import { err, ok, parseUserId, type Result, type UserId } from "@hejmly/core/shared";
+import { match } from "ts-pattern";
 import { monotonicFactory } from "ulid";
 import * as v from "valibot";
 import {
+  type Balance,
+  type ClosedMonth,
   type CreateExpenseInput,
-  type CreateTransferInput,
   computeLedger,
+  dayInZone,
   type Expense,
   type ExpenseId,
   type ExpensesError,
@@ -17,18 +20,24 @@ import {
   type Household,
   type ImportInput,
   type ImportOutcome,
+  type LedgerExpense,
+  type LockedMonth,
   type Month,
   type MonthDetail,
+  type MonthSummary,
+  monthLock,
   monthOf,
+  monthSettleability,
+  monthUnsettleability,
   type Pair,
   parseExpenseId,
   parseMonth,
-  parseTransferId,
   type Salary,
+  SETTLEMENT_RETENTION_MS,
   SplitSchema,
+  sameBalance,
+  statusOf,
   summarizeMonth,
-  type Transfer,
-  type TransferId,
   type UpdateExpenseInput,
 } from "../shared/index.ts";
 import {
@@ -36,9 +45,9 @@ import {
   expensesHousehold,
   expensesItems,
   expensesSalaries,
-  expensesTransfers,
+  expensesSettlements,
 } from "./schema.ts";
-import { rowToExpense, rowToSalary, rowToTransfer, toPartner } from "./serialize.ts";
+import { rowToClosedMonth, rowToExpense, rowToSalary, toPartner } from "./serialize.ts";
 
 export type ExpensesService = {
   household(viewer: UserId): Promise<Result<Household, ExpensesError>>;
@@ -54,19 +63,24 @@ export type ExpensesService = {
   importRows(viewer: UserId, input: ImportInput): Promise<Result<ImportOutcome, ExpensesError>>;
   knownFingerprints(viewer: UserId, paidBy: UserId): Promise<Result<Fingerprint[], ExpensesError>>;
   setSalary(viewer: UserId, month: Month, amount: number): Promise<Result<Salary, ExpensesError>>;
-  createTransfer(
+  settleMonth(
     viewer: UserId,
-    input: CreateTransferInput,
-  ): Promise<Result<Transfer, ExpensesError>>;
-  removeTransfer(
+    month: Month,
+    expected: Balance | null,
+  ): Promise<Result<MonthSummary, ExpensesError>>;
+  settleAll(
     viewer: UserId,
-    id: TransferId,
-  ): Promise<Result<{ id: TransferId }, ExpensesError>>;
+    expected: Balance | null,
+  ): Promise<Result<MonthSummary[], ExpensesError>>;
+  unsettleMonth(viewer: UserId, month: Month): Promise<Result<MonthSummary, ExpensesError>>;
+  purgeDue(now: Date): Promise<Result<Month[], ExpensesError>>;
 };
 
 export type ExpensesServiceOptions = {
   isMember: (email: string | null) => boolean;
   currency: string;
+  timeZone: string;
+  now?: () => Date;
 };
 
 type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
@@ -79,11 +93,15 @@ const authorColumns = { id: users.id, name: users.name } as const;
 const byId = (a: { id: string }, b: { id: string }): number =>
   a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
 
+const oldestFirst = (a: Month, b: Month): number => (a < b ? -1 : a > b ? 1 : 0);
+
 export const createExpensesService = (
   db: Db,
-  { isMember, currency }: ExpensesServiceOptions,
+  { isMember, currency, timeZone, now = () => new Date() }: ExpensesServiceOptions,
 ): ExpensesService => {
   const nextId = monotonicFactory();
+
+  const currentMonth = (at: Date): Month => monthOf(dayInZone(at, timeZone));
 
   const access = (reader: Reader, viewer: UserId): Result<Access, ExpensesError> => {
     const members = reader
@@ -109,7 +127,7 @@ export const createExpensesService = (
     return ok({ pair, household: { currency, me: viewer, partners } });
   };
 
-  const writeAccess = (tx: Tx, viewer: UserId): Result<Access, ExpensesError> => {
+  const writeAccess = (tx: Tx, viewer: UserId, at: Date): Result<Access, ExpensesError> => {
     const a = access(tx, viewer);
     if (a.kind === "err") return a;
     tx.insert(expensesHousehold)
@@ -118,7 +136,7 @@ export const createExpensesService = (
         firstUserId: a.value.pair[0],
         secondUserId: a.value.pair[1],
         currency,
-        createdAt: new Date(),
+        createdAt: at,
       })
       .onConflictDoNothing()
       .run();
@@ -141,17 +159,6 @@ export const createExpensesService = (
     return row === undefined ? null : rowToExpense(row.expense, row.author);
   };
 
-  const readTransfer = (reader: Reader, id: TransferId): Transfer | null => {
-    const row = reader
-      .select({ transfer: expensesTransfers, author: authorColumns })
-      .from(expensesTransfers)
-      .leftJoin(users, eq(users.id, expensesTransfers.createdByUserId))
-      .where(eq(expensesTransfers.id, id))
-      .limit(1)
-      .all()[0];
-    return row === undefined ? null : rowToTransfer(row.transfer, row.author);
-  };
-
   const readSalaries = (reader: Reader): Salary[] =>
     reader
       .select({
@@ -162,6 +169,79 @@ export const createExpensesService = (
       .from(expensesSalaries)
       .all()
       .map(rowToSalary);
+
+  const readLedgerExpenses = (reader: Reader, month?: Month): LedgerExpense[] =>
+    reader
+      .select({
+        amount: expensesItems.amount,
+        paidBy: expensesItems.paidByUserId,
+        split: expensesItems.split,
+        month: expensesItems.month,
+      })
+      .from(expensesItems)
+      .where(month === undefined ? undefined : eq(expensesItems.month, month))
+      .all()
+      .map((r) => ({
+        amount: r.amount,
+        paidBy: parseUserId(r.paidBy),
+        split: v.parse(SplitSchema, r.split),
+        month: parseMonth(r.month),
+      }));
+
+  const readClosed = (reader: Reader): ClosedMonth[] =>
+    reader.select().from(expensesSettlements).all().map(rowToClosedMonth);
+
+  const lockedAmong = (reader: Reader, months: readonly Month[]): ExpensesError | null => {
+    const closed = readClosed(reader);
+    const locked = [...new Set(months)].sort(oldestFirst).flatMap((month): LockedMonth[] => {
+      const status = monthLock(statusOf(closed, month));
+      return status === null ? [] : [{ month, status }];
+    });
+    return locked.length === 0 ? null : { kind: "month_locked", months: locked };
+  };
+
+  const summaryOf = (reader: Reader, pair: Pair, month: Month): MonthSummary =>
+    summarizeMonth(
+      month,
+      pair,
+      readLedgerExpenses(reader, month),
+      readSalaries(reader),
+      statusOf(readClosed(reader), month),
+    );
+
+  const insertSettlement = (
+    tx: Tx,
+    viewer: UserId,
+    summary: MonthSummary,
+    at: Date,
+  ): MonthSummary => {
+    const settlement = summary.balance;
+    const direction =
+      settlement.kind === "owes"
+        ? { fromUserId: settlement.from, toUserId: settlement.to, amount: settlement.amount }
+        : { fromUserId: null, toUserId: null, amount: 0 };
+    const purgeAt = new Date(at.getTime() + SETTLEMENT_RETENTION_MS);
+    tx.insert(expensesSettlements)
+      .values({
+        month: summary.month,
+        settledAt: at,
+        purgeAt,
+        purgedAt: null,
+        settledByUserId: viewer,
+        ...direction,
+        total: summary.total,
+      })
+      .run();
+    return {
+      ...summary,
+      status: {
+        kind: "settled",
+        settledAt: at.getTime(),
+        purgeAt: purgeAt.getTime(),
+        settlement,
+      },
+    };
+  };
 
   const write = <T>(fn: (tx: Tx) => Result<T, ExpensesError>): Result<T, ExpensesError> =>
     db.transaction(fn, { behavior: "immediate" });
@@ -178,33 +258,18 @@ export const createExpensesService = (
     },
 
     async overview(viewer) {
+      const at = now();
       return read((tx) => {
         const a = access(tx, viewer);
         if (a.kind === "err") return a;
-        const expenses = tx
-          .select({
-            amount: expensesItems.amount,
-            paidBy: expensesItems.paidByUserId,
-            split: expensesItems.split,
-            month: expensesItems.month,
-          })
-          .from(expensesItems)
-          .all()
-          .map((r) => ({
-            amount: r.amount,
-            paidBy: parseUserId(r.paidBy),
-            split: v.parse(SplitSchema, r.split),
-            month: parseMonth(r.month),
-          }));
-        const transfers = tx
-          .select({ transfer: expensesTransfers, author: authorColumns })
-          .from(expensesTransfers)
-          .leftJoin(users, eq(users.id, expensesTransfers.createdByUserId))
-          .orderBy(desc(expensesTransfers.date), desc(expensesTransfers.createdAt))
-          .all()
-          .map((r) => rowToTransfer(r.transfer, r.author));
-        const ledger = computeLedger(a.value.pair, expenses, readSalaries(tx), transfers);
-        return ok({ ...a.value.household, ledger, transfers });
+        const ledger = computeLedger(
+          a.value.pair,
+          readLedgerExpenses(tx),
+          readSalaries(tx),
+          readClosed(tx),
+          currentMonth(at),
+        );
+        return ok({ ...a.value.household, ledger });
       });
     },
 
@@ -212,6 +277,7 @@ export const createExpensesService = (
       return read((tx) => {
         const a = access(tx, viewer);
         if (a.kind === "err") return a;
+        const status = statusOf(readClosed(tx), month);
         const expenses = tx
           .select({ expense: expensesItems, author: authorColumns })
           .from(expensesItems)
@@ -221,22 +287,26 @@ export const createExpensesService = (
           .all()
           .map((r) => rowToExpense(r.expense, r.author));
         const salaries = readSalaries(tx).filter((s) => s.month === month);
-        const last = tx
-          .select({
-            userId: expensesSalaries.userId,
-            month: expensesSalaries.month,
-            amount: expensesSalaries.amount,
-          })
-          .from(expensesSalaries)
-          .where(and(eq(expensesSalaries.userId, viewer), lt(expensesSalaries.month, month)))
-          .orderBy(desc(expensesSalaries.month))
-          .limit(1)
-          .all()[0];
+        const last =
+          status.kind === "open"
+            ? tx
+                .select({
+                  userId: expensesSalaries.userId,
+                  month: expensesSalaries.month,
+                  amount: expensesSalaries.amount,
+                })
+                .from(expensesSalaries)
+                .where(and(eq(expensesSalaries.userId, viewer), lt(expensesSalaries.month, month)))
+                .orderBy(desc(expensesSalaries.month))
+                .limit(1)
+                .all()[0]
+            : undefined;
         const summary = summarizeMonth(
           month,
           a.value.pair,
           expenses.map((e) => ({ ...e, month })),
           salaries,
+          status,
         );
         return ok({
           ...a.value.household,
@@ -250,12 +320,14 @@ export const createExpensesService = (
 
     async createExpense(viewer, input) {
       const id = parseExpenseId(nextId());
+      const at = now();
       return write((tx) => {
-        const a = writeAccess(tx, viewer);
+        const a = writeAccess(tx, viewer, at);
         if (a.kind === "err") return a;
         const problem = partnerProblem(a.value.pair, input.paidBy);
         if (problem !== null) return err(problem);
-        const now = new Date();
+        const locked = lockedAmong(tx, [monthOf(input.date)]);
+        if (locked !== null) return err(locked);
         tx.insert(expensesItems)
           .values({
             id,
@@ -268,8 +340,8 @@ export const createExpensesService = (
             origin: "manual",
             fingerprint: null,
             createdByUserId: viewer,
-            createdAt: now,
-            updatedAt: now,
+            createdAt: at,
+            updatedAt: at,
           })
           .run();
         const created = readExpense(tx, id);
@@ -278,13 +350,19 @@ export const createExpensesService = (
     },
 
     async updateExpense(viewer, id, input) {
+      const at = now();
       return write((tx) => {
-        const a = writeAccess(tx, viewer);
+        const a = writeAccess(tx, viewer, at);
         if (a.kind === "err") return a;
         const problem = partnerProblem(a.value.pair, input.paidBy);
         if (problem !== null) return err(problem);
         const current = readExpense(tx, id);
         if (current === null) return err({ kind: "expense_not_found", id });
+        const locked = lockedAmong(tx, [
+          monthOf(current.date),
+          ...(input.date === undefined ? [] : [monthOf(input.date)]),
+        ]);
+        if (locked !== null) return err(locked);
         if (
           current.origin === "import" &&
           input.paidBy !== undefined &&
@@ -295,7 +373,7 @@ export const createExpensesService = (
             message: "An imported expense keeps the payer of the statement it came from.",
           });
         }
-        const patch: Partial<ExpenseInsert> & { updatedAt: Date } = { updatedAt: new Date() };
+        const patch: Partial<ExpenseInsert> & { updatedAt: Date } = { updatedAt: at };
         if (input.date !== undefined) {
           patch.date = input.date;
           patch.month = monthOf(input.date);
@@ -317,9 +395,14 @@ export const createExpensesService = (
     },
 
     async removeExpense(viewer, id) {
+      const at = now();
       return write((tx) => {
-        const a = writeAccess(tx, viewer);
+        const a = writeAccess(tx, viewer, at);
         if (a.kind === "err") return a;
+        const current = readExpense(tx, id);
+        if (current === null) return err({ kind: "expense_not_found", id });
+        const locked = lockedAmong(tx, [monthOf(current.date)]);
+        if (locked !== null) return err(locked);
         const removed = tx
           .delete(expensesItems)
           .where(eq(expensesItems.id, id))
@@ -330,12 +413,17 @@ export const createExpensesService = (
     },
 
     async importRows(viewer, input) {
+      const at = now();
       return write((tx) => {
-        const a = writeAccess(tx, viewer);
+        const a = writeAccess(tx, viewer, at);
         if (a.kind === "err") return a;
         const problem = partnerProblem(a.value.pair, input.paidBy);
         if (problem !== null) return err(problem);
-        const now = new Date();
+        const locked = lockedAmong(
+          tx,
+          input.rows.map((row) => monthOf(row.date)),
+        );
+        if (locked !== null) return err(locked);
         let created = 0;
         for (const row of input.rows) {
           const inserted = tx
@@ -351,8 +439,8 @@ export const createExpensesService = (
               origin: "import",
               fingerprint: row.fingerprint,
               createdByUserId: viewer,
-              createdAt: now,
-              updatedAt: now,
+              createdAt: at,
+              updatedAt: at,
             })
             .onConflictDoNothing({
               target: [expensesItems.paidByUserId, expensesItems.fingerprint],
@@ -385,54 +473,106 @@ export const createExpensesService = (
     },
 
     async setSalary(viewer, month, amount) {
+      const at = now();
       return write((tx) => {
-        const a = writeAccess(tx, viewer);
+        const a = writeAccess(tx, viewer, at);
         if (a.kind === "err") return a;
-        const updatedAt = new Date();
+        const locked = lockedAmong(tx, [month]);
+        if (locked !== null) return err(locked);
         tx.insert(expensesSalaries)
-          .values({ userId: viewer, month, amount, updatedAt })
+          .values({ userId: viewer, month, amount, updatedAt: at })
           .onConflictDoUpdate({
             target: [expensesSalaries.userId, expensesSalaries.month],
-            set: { amount, updatedAt },
+            set: { amount, updatedAt: at },
           })
           .run();
         return ok({ userId: viewer, month, amount });
       });
     },
 
-    async createTransfer(viewer, input) {
-      const id = parseTransferId(nextId());
+    async settleMonth(viewer, month, expected) {
+      const at = now();
       return write((tx) => {
-        const a = writeAccess(tx, viewer);
+        const a = writeAccess(tx, viewer, at);
         if (a.kind === "err") return a;
-        const problem = partnerProblem(a.value.pair, input.from, input.to);
-        if (problem !== null) return err(problem);
-        tx.insert(expensesTransfers)
-          .values({
-            id,
-            date: input.date,
-            fromUserId: input.from,
-            toUserId: input.to,
-            amount: input.amount,
-            createdByUserId: viewer,
-            createdAt: new Date(),
-          })
-          .run();
-        const created = readTransfer(tx, id);
-        return created === null ? err({ kind: "transfer_not_found", id }) : ok(created);
+        const summary = summaryOf(tx, a.value.pair, month);
+        const settleability = monthSettleability(summary, currentMonth(at));
+        if (settleability.kind !== "settleable") {
+          return err({ kind: "month_not_settleable", month, reason: settleability.kind });
+        }
+        if (expected !== null && !sameBalance(expected, settleability.balance)) {
+          return err({ kind: "settlement_stale", expected, actual: settleability.balance });
+        }
+        return ok(insertSettlement(tx, viewer, summary, at));
       });
     },
 
-    async removeTransfer(viewer, id) {
+    async settleAll(viewer, expected) {
+      const at = now();
       return write((tx) => {
-        const a = writeAccess(tx, viewer);
+        const a = writeAccess(tx, viewer, at);
         if (a.kind === "err") return a;
-        const removed = tx
-          .delete(expensesTransfers)
-          .where(eq(expensesTransfers.id, id))
-          .returning({ id: expensesTransfers.id })
-          .all();
-        return removed.length === 0 ? err({ kind: "transfer_not_found", id }) : ok({ id });
+        const ledger = computeLedger(
+          a.value.pair,
+          readLedgerExpenses(tx),
+          readSalaries(tx),
+          readClosed(tx),
+          currentMonth(at),
+        );
+        const { settleable } = ledger;
+        if (settleable.months.length === 0) return err({ kind: "nothing_to_settle" });
+        if (expected !== null && !sameBalance(expected, settleable.balance)) {
+          return err({ kind: "settlement_stale", expected, actual: settleable.balance });
+        }
+        return ok(
+          ledger.months
+            .filter((s) => settleable.months.includes(s.month))
+            .map((s) => insertSettlement(tx, viewer, s, at)),
+        );
+      });
+    },
+
+    async unsettleMonth(viewer, month) {
+      const at = now();
+      return write((tx) => {
+        const a = writeAccess(tx, viewer, at);
+        if (a.kind === "err") return a;
+        const pair = a.value.pair;
+        return match(monthUnsettleability(statusOf(readClosed(tx), month), at))
+          .with(
+            { kind: "open" },
+            (): Result<MonthSummary, ExpensesError> => err({ kind: "month_not_settled", month }),
+          )
+          .with(
+            { kind: "archived" },
+            (): Result<MonthSummary, ExpensesError> => err({ kind: "month_archived", month }),
+          )
+          .with({ kind: "unsettleable" }, (): Result<MonthSummary, ExpensesError> => {
+            tx.delete(expensesSettlements).where(eq(expensesSettlements.month, month)).run();
+            return ok(summaryOf(tx, pair, month));
+          })
+          .exhaustive();
+      });
+    },
+
+    async purgeDue(at) {
+      return write((tx) => {
+        const due = tx
+          .select({ month: expensesSettlements.month })
+          .from(expensesSettlements)
+          .where(and(isNull(expensesSettlements.purgedAt), lte(expensesSettlements.purgeAt, at)))
+          .all()
+          .map((r) => parseMonth(r.month))
+          .sort(oldestFirst);
+        for (const month of due) {
+          tx.delete(expensesItems).where(eq(expensesItems.month, month)).run();
+          tx.delete(expensesSalaries).where(eq(expensesSalaries.month, month)).run();
+          tx.update(expensesSettlements)
+            .set({ purgedAt: at })
+            .where(eq(expensesSettlements.month, month))
+            .run();
+        }
+        return ok(due);
       });
     },
   };

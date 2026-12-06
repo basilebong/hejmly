@@ -1,7 +1,6 @@
 import {
-  balanceWithTransfer,
+  type Balance,
   type CreateExpenseInput,
-  type CreateTransferInput,
   type Expense,
   type ExpenseId,
   type ExpensesOverview,
@@ -9,13 +8,12 @@ import {
   type ImportOutcome,
   type Month,
   type MonthDetail,
+  type MonthSummary,
   monthOf,
   type Pair,
   pendingExpenseId,
   type Salary,
   summarizeMonth,
-  type Transfer,
-  type TransferId,
   type UpdateExpenseInput,
 } from "@hejmly/app-expenses/shared";
 import {
@@ -34,8 +32,9 @@ export type ExpensesApi = {
   updateExpense: (id: ExpenseId, input: UpdateExpenseInput) => Promise<Expense>;
   deleteExpense: (id: ExpenseId) => Promise<void>;
   setSalary: (month: Month, amount: number) => Promise<Salary>;
-  createTransfer: (input: CreateTransferInput, idempotencyKey: string) => Promise<Transfer>;
-  deleteTransfer: (id: TransferId) => Promise<void>;
+  settleMonth: (month: Month, expected: Balance) => Promise<MonthSummary>;
+  unsettleMonth: (month: Month) => Promise<MonthSummary>;
+  settleAll: (expected: Balance) => Promise<MonthSummary[]>;
 };
 
 export type ImportApi = {
@@ -110,6 +109,7 @@ const withExpenses = (d: MonthDetail, expenses: Expense[]): MonthDetail => {
       pairOf(d),
       sorted.map((e) => ({ ...e, month })),
       d.salaries,
+      d.summary.status,
     ),
   };
 };
@@ -124,6 +124,7 @@ const withSalaries = (d: MonthDetail, salaries: Salary[]): MonthDetail => {
       pairOf(d),
       d.expenses.map((e) => ({ ...e, month })),
       salaries,
+      d.summary.status,
     ),
   };
 };
@@ -280,65 +281,19 @@ export const setSalaryMutation = (env: ExpensesCacheEnv) =>
     onSettled: () => refreshAfterSettle(env.qc),
   });
 
-export type CreateTransferVariables = { input: CreateTransferInput; key: string };
+export type SettleAllVariables = { expected: Balance };
 
-export const createTransferMutation = (env: ExpensesCacheEnv) =>
-  mutationOptions<Transfer, unknown, CreateTransferVariables, Snapshot>({
+export const settleAllMutation = (env: ExpensesCacheEnv) =>
+  mutationOptions<MonthSummary[], unknown, SettleAllVariables>({
     mutationKey: EXPENSES_KEY,
-    mutationFn: ({ input, key }) => {
+    mutationFn: ({ expected }) => {
       requireOnline(env);
-      return env.api.createTransfer(input, key);
+      return env.api.settleAll(expected);
     },
-    onMutate: async ({ input }) => {
-      if (!env.online()) return { restore: [] };
-      await env.qc.cancelQueries({ queryKey: OVERVIEW_KEY });
-      const context = snapshot(env.qc, [OVERVIEW_KEY]);
-      env.qc.setQueryData<ExpensesOverview>(OVERVIEW_KEY, (o) =>
-        o === undefined
-          ? o
-          : {
-              ...o,
-              ledger: {
-                ...o.ledger,
-                balance: balanceWithTransfer(pairOf(o), o.ledger.balance, input, "add"),
-              },
-            },
-      );
-      return context;
-    },
-    onError: failureHandler(env, "Couldn't record the settle-up. Try again."),
-    onSettled: () => refreshAfterSettle(env.qc),
-  });
-
-export type RemoveTransferVariables = { id: TransferId };
-
-export const removeTransferMutation = (env: ExpensesCacheEnv) =>
-  mutationOptions<void, unknown, RemoveTransferVariables, Snapshot>({
-    mutationKey: EXPENSES_KEY,
-    mutationFn: ({ id }) => {
-      requireOnline(env);
-      return env.api.deleteTransfer(id);
-    },
-    onMutate: async ({ id }) => {
-      if (!env.online()) return { restore: [] };
-      await env.qc.cancelQueries({ queryKey: OVERVIEW_KEY });
-      const context = snapshot(env.qc, [OVERVIEW_KEY]);
-      env.qc.setQueryData<ExpensesOverview>(OVERVIEW_KEY, (o) => {
-        if (o === undefined) return o;
-        const removed = o.transfers.find((t) => t.id === id);
-        if (removed === undefined) return o;
-        return {
-          ...o,
-          transfers: o.transfers.filter((t) => t.id !== id),
-          ledger: {
-            ...o.ledger,
-            balance: balanceWithTransfer(pairOf(o), o.ledger.balance, removed, "remove"),
-          },
-        };
-      });
-      return context;
-    },
-    onError: failureHandler(env, "Couldn't remove the settle-up. Try again."),
+    onError: (error) =>
+      env.notify.error(
+        error instanceof OfflineError ? OFFLINE_MESSAGE : "Couldn't settle up. Try again.",
+      ),
     onSettled: () => refreshAfterSettle(env.qc),
   });
 

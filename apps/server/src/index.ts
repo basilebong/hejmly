@@ -1,5 +1,5 @@
 import { dirname, resolve } from "node:path";
-import { createExpensesService } from "@hejmly/app-expenses/server";
+import { createExpensesService, createSettlementPurger } from "@hejmly/app-expenses/server";
 import {
   createCleanupScheduler,
   createGroceryAnnouncer,
@@ -8,6 +8,7 @@ import {
 import { createRecipeService } from "@hejmly/app-recipes/server";
 import { createDueReminders, createTodoService } from "@hejmly/app-todo/server";
 import {
+  checkpointWal,
   createAssistantsService,
   createAuditRecorder,
   createAuth,
@@ -16,6 +17,7 @@ import {
   createPushService,
   fetchPushSender,
   parseAllowedEmails,
+  pruneIdempotencyKeys,
 } from "@hejmly/core/server";
 import { parseRuntimeEnv } from "@hejmly/core/shared";
 import { createApp } from "./composition.ts";
@@ -64,6 +66,7 @@ const todoService = createTodoService(db, { isMember: membership.allowsEmail });
 const expensesService = createExpensesService(db, {
   isMember: membership.allowsEmail,
   currency: env.HEJMLY_CURRENCY,
+  timeZone: env.HEJMLY_TIMEZONE,
 });
 const assistantsService = createAssistantsService(db);
 const audit = createAuditRecorder(db);
@@ -84,6 +87,14 @@ const dueReminders = createDueReminders({
   push: pushService,
   timeZone: env.HEJMLY_TIMEZONE,
   dataPath: jobsDataPath,
+});
+const settlementPurger = createSettlementPurger({
+  service: expensesService,
+  dataPath: jobsDataPath,
+  afterPurge: () => {
+    pruneIdempotencyKeys(db, new Date());
+    checkpointWal(db);
+  },
 });
 
 const app = createApp({
@@ -110,6 +121,7 @@ const shutdown = async (signal: NodeJS.Signals): Promise<void> => {
   if (shuttingDown) return;
   shuttingDown = true;
   console.info(`Hejmly server received ${signal}, shutting down`);
+  await settlementPurger.close();
   await dueReminders.close();
   await announcer.close();
   await cleanup.close();

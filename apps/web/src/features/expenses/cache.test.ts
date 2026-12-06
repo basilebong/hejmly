@@ -1,14 +1,12 @@
 import { describe, expect, test } from "bun:test";
 import {
+  type Balance,
   type Expense,
-  type ExpensesOverview,
   type MonthDetail,
   parseDay,
   parseExpenseId,
   parseMonth,
-  parseTransferId,
   summarizeMonth,
-  type Transfer,
 } from "@hejmly/app-expenses/shared";
 import { parseUserId } from "@hejmly/core/shared";
 import { MutationObserver, QueryClient } from "@tanstack/react-query";
@@ -16,18 +14,17 @@ import { MutationObserver, QueryClient } from "@tanstack/react-query";
 import { ExpensesApiError } from "@/lib/expenses-api";
 import {
   createExpenseMutation,
-  createTransferMutation,
   type ExpensesApi,
   type ExpensesCacheEnv,
   importMutation,
   monthQuery,
   overviewQuery,
   removeExpenseMutation,
-  removeTransferMutation,
   setSalaryMutation,
+  settleAllMutation,
   updateExpenseMutation,
 } from "./cache.ts";
-import { EXPENSES_KEY, monthKey, OVERVIEW_KEY } from "./keys.ts";
+import { EXPENSES_KEY, monthKey } from "./keys.ts";
 
 const A = parseUserId("u_a");
 const B = parseUserId("u_b");
@@ -60,33 +57,11 @@ const monthDetail = (expenses: Expense[]): MonthDetail => ({
     [A, B],
     expenses.map((e) => ({ ...e, month: NOV })),
     [],
+    { kind: "open" },
   ),
   expenses,
   salaries: [],
   lastSalary: null,
-});
-
-const transfer: Transfer = {
-  id: parseTransferId("t1"),
-  date: parseDay("2026-11-30"),
-  from: B,
-  to: A,
-  amount: 2000,
-  createdBy: { kind: "user", ...partners[0] },
-  createdAt: 1,
-};
-
-const overview = (): ExpensesOverview => ({
-  currency: "CHF",
-  me: A,
-  partners,
-  ledger: {
-    balance: { kind: "owes", from: B, to: A, amount: 3000 },
-    months: [],
-    waitingMonths: [],
-    ignoredTransfers: 0,
-  },
-  transfers: [transfer],
 });
 
 const unexpected = (name: string) => () => Promise.reject(new Error(`unexpected ${name} call`));
@@ -98,8 +73,9 @@ const baseApi: ExpensesApi = {
   updateExpense: unexpected("updateExpense"),
   deleteExpense: unexpected("deleteExpense"),
   setSalary: unexpected("setSalary"),
-  createTransfer: unexpected("createTransfer"),
-  deleteTransfer: unexpected("deleteTransfer"),
+  settleMonth: unexpected("settleMonth"),
+  unsettleMonth: unexpected("unsettleMonth"),
+  settleAll: unexpected("settleAll"),
 };
 
 type Harness = { env: ExpensesCacheEnv; errors: string[] };
@@ -146,8 +122,7 @@ describe("mutations", () => {
       updateExpenseMutation(env),
       removeExpenseMutation(env),
       setSalaryMutation(env),
-      createTransferMutation(env),
-      removeTransferMutation(env),
+      settleAllMutation(env),
       importMutation({ ...env, api: { importRows: () => new Promise(() => {}) } }),
     ]) {
       expect(options.mutationKey).toEqual([...EXPENSES_KEY]);
@@ -222,7 +197,7 @@ describe("update expense", () => {
     env.qc.setQueryData(monthKey(NOV), monthDetail([e]));
     env.qc.setQueryData(monthKey(oct), {
       ...monthDetail([]),
-      summary: summarizeMonth(oct, [A, B], [], []),
+      summary: summarizeMonth(oct, [A, B], [], [], { kind: "open" }),
     });
     const m = new MutationObserver(env.qc, updateExpenseMutation(env));
     const run = m.mutate({
@@ -276,19 +251,36 @@ describe("salary", () => {
   });
 });
 
-describe("remove transfer", () => {
-  test("the balance goes back up at once; a failure restores the transfer", async () => {
-    const pending = deferred<void>();
-    const { env } = harness({ deleteTransfer: () => pending.promise });
-    env.qc.setQueryData(OVERVIEW_KEY, overview());
-    const m = new MutationObserver(env.qc, removeTransferMutation(env));
-    const run = m.mutate({ id: transfer.id });
-    await tick();
-    const during = env.qc.getQueryData<ExpensesOverview>(OVERVIEW_KEY);
-    expect(during?.transfers).toEqual([]);
-    expect(during?.ledger.balance).toEqual({ kind: "owes", from: B, to: A, amount: 5000 });
-    pending.reject(new ExpensesApiError(500, null, "boom"));
-    await run.catch(() => {});
-    expect(env.qc.getQueryData<ExpensesOverview>(OVERVIEW_KEY)).toEqual(overview());
+describe("settle all", () => {
+  test("sends the balance the person saw, and a refusal says so", async () => {
+    const sent: Balance[] = [];
+    const { env, errors } = harness({
+      settleAll: (expected) => {
+        sent.push(expected);
+        return Promise.reject(new ExpensesApiError(409, "settlement_stale", "stale"));
+      },
+    });
+    const expected: Balance = { kind: "owes", from: B, to: A, amount: 3000 };
+    const m = new MutationObserver(env.qc, settleAllMutation(env));
+    await m.mutate({ expected }).catch(() => {});
+    expect(sent).toEqual([expected]);
+    expect(errors).toEqual(["Couldn't settle up. Try again."]);
+  });
+
+  test("offline, nothing is sent", async () => {
+    let called = false;
+    const { env, errors } = harness(
+      {
+        settleAll: () => {
+          called = true;
+          return Promise.resolve([]);
+        },
+      },
+      false,
+    );
+    const m = new MutationObserver(env.qc, settleAllMutation(env));
+    await m.mutate({ expected: { kind: "even" } }).catch(() => {});
+    expect(called).toBe(false);
+    expect(errors).toEqual(["You're offline. Expenses need a connection to save."]);
   });
 });

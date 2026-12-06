@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { Hono } from "hono";
 import type { Db } from "../db/index.ts";
 import { withTestAuth } from "../test/index.ts";
-import { createIdempotency } from "./middleware.ts";
+import { createIdempotency, pruneIdempotencyKeys } from "./middleware.ts";
 
 const buildApp = (db: Db, userId: string) => {
   let creates = 0;
@@ -84,6 +84,24 @@ describe("createIdempotency", () => {
       const second = await post("/bad", "k-bad");
       expect(second.status).toBe(400);
       expect(second.headers.get("idempotent-replay")).toBeNull();
+    });
+  });
+});
+
+describe("pruneIdempotencyKeys", () => {
+  test("deletes stored responses older than the TTL and keeps newer ones", async () => {
+    await withTestAuth({}, async ({ db }) => {
+      const now = new Date("2026-12-06T12:00:00Z");
+      const hours = (h: number) => new Date(now.getTime() - h * 60 * 60 * 1000).getTime();
+      const insert = db.$client.query(
+        "INSERT INTO idempotency_keys (id, user_id, response_status, response_body, created_at) VALUES (?, 'u', 201, '{}', ?)",
+      );
+      insert.run("old", hours(25));
+      insert.run("fresh", hours(23));
+      expect(pruneIdempotencyKeys(db, now)).toBe(1);
+      expect(db.$client.query("SELECT id FROM idempotency_keys").all()).toEqual([{ id: "fresh" }]);
+      expect(pruneIdempotencyKeys(db, now, 60 * 60 * 1000)).toBe(1);
+      expect(db.$client.query("SELECT id FROM idempotency_keys").all()).toEqual([]);
     });
   });
 });

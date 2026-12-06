@@ -2,12 +2,18 @@ import { describe, expect, test } from "bun:test";
 import { parseUserId } from "@hejmly/core/shared";
 import { parseMonth } from "./calendar.ts";
 import {
-  balanceWithTransfer,
+  type ClosedMonth,
   computeLedger,
   type LedgerExpense,
-  type LedgerTransfer,
+  type MonthStatus,
+  type MonthSummary,
+  monthLock,
+  monthSettleability,
+  monthUnsettleability,
   type Pair,
   type SalaryEntry,
+  SETTLEMENT_RETENTION_MS,
+  sameBalance,
   shareOf,
   summarizeMonth,
   weightsFor,
@@ -17,8 +23,11 @@ const A = parseUserId("u_basile");
 const B = parseUserId("u_anna");
 const C = parseUserId("u_former");
 const PAIR: Pair = [A, B];
+const DEC = parseMonth("2026-12");
 const NOV = parseMonth("2026-11");
 const OCT = parseMonth("2026-10");
+const SEP = parseMonth("2026-09");
+const OPEN: MonthStatus = { kind: "open" };
 
 const salary = (userId: typeof A, month: typeof NOV, amount: number): SalaryEntry => ({
   userId,
@@ -142,6 +151,7 @@ describe("summarizeMonth", () => {
         expense({ amount: 10000, split: "income", paidBy: A }),
       ],
       [salary(A, NOV, 600000), salary(B, NOV, 400000)],
+      OPEN,
     );
     expect(s.total).toBe(180000);
     expect(s.equalTotal).toBe(20000);
@@ -159,52 +169,83 @@ describe("summarizeMonth", () => {
       PAIR,
       [expense({ amount: 20000 }), expense({ amount: 50000, split: "income" })],
       [salary(A, NOV, 1)],
+      OPEN,
     );
     expect(s.waitingTotal).toBe(50000);
     expect(s.balance).toEqual({ kind: "owes", from: B, to: A, amount: 10000 });
   });
 
   test("an empty month is even", () => {
-    expect(summarizeMonth(NOV, PAIR, [], []).balance).toEqual({ kind: "even" });
+    expect(summarizeMonth(NOV, PAIR, [], [], OPEN).balance).toEqual({ kind: "even" });
+  });
+
+  test("carries the month's status", () => {
+    const settled: MonthStatus = {
+      kind: "settled",
+      settledAt: 1,
+      purgeAt: 2,
+      settlement: { kind: "even" },
+    };
+    expect(summarizeMonth(NOV, PAIR, [], [], settled).status).toEqual(settled);
   });
 });
 
-describe("computeLedger", () => {
-  const transfer = (over: Partial<LedgerTransfer> = {}): LedgerTransfer => ({
-    from: B,
-    to: A,
-    amount: 5000,
-    ...over,
-  });
+const settledOn = (month: typeof NOV, settlement: ClosedMonth["status"]["settlement"]) =>
+  ({
+    month,
+    status: { kind: "settled", settledAt: 10, purgeAt: 10 + SETTLEMENT_RETENTION_MS, settlement },
+  }) satisfies ClosedMonth;
 
+const archivedOn = (month: typeof NOV, total: number): ClosedMonth => ({
+  month,
+  status: {
+    kind: "archived",
+    settledAt: 10,
+    purgedAt: 20,
+    total,
+    settlement: { kind: "owes", from: B, to: A, amount: total / 2 },
+  },
+});
+
+describe("computeLedger", () => {
   test("months come newest first and only months with expenses appear", () => {
     const l = computeLedger(
       PAIR,
       [expense({ month: OCT }), expense({ month: NOV }), expense({ month: OCT })],
       [],
       [],
+      DEC,
     );
     expect(l.months.map((m) => m.month)).toEqual([NOV, OCT]);
     expect(l.months[1]?.total).toBe(20000);
+    expect(l.months.map((m) => m.status)).toEqual([OPEN, OPEN]);
   });
 
-  test("transfers settle the balance", () => {
-    const l = computeLedger(PAIR, [expense()], [], [transfer()]);
-    expect(l.balance).toEqual({ kind: "even" });
+  test("the balance sums open months; a settled month is paid and stays out of it", () => {
+    const l = computeLedger(
+      PAIR,
+      [expense({ month: OCT }), expense({ month: NOV, amount: 4000 })],
+      [],
+      [settledOn(OCT, { kind: "owes", from: B, to: A, amount: 5000 })],
+      DEC,
+    );
+    expect(l.balance).toEqual({ kind: "owes", from: B, to: A, amount: 2000 });
+    expect(l.months.map((m) => m.status.kind)).toEqual(["open", "settled"]);
+    expect(l.months[1]?.balance).toEqual({ kind: "owes", from: B, to: A, amount: 5000 });
   });
 
-  test("overpaying flips the direction", () => {
-    const l = computeLedger(PAIR, [expense()], [], [transfer({ amount: 7000 })]);
-    expect(l.balance).toEqual({ kind: "owes", from: A, to: B, amount: 2000 });
+  test("months in either direction net against each other", () => {
+    const l = computeLedger(
+      PAIR,
+      [expense({ month: OCT, amount: 3000 }), expense({ month: NOV, paidBy: B, amount: 10000 })],
+      [],
+      [],
+      DEC,
+    );
+    expect(l.balance).toEqual({ kind: "owes", from: A, to: B, amount: 3500 });
   });
 
-  test("transfers involving someone outside the pair are ignored and counted", () => {
-    const l = computeLedger(PAIR, [expense()], [], [transfer({ from: C })]);
-    expect(l.balance).toEqual({ kind: "owes", from: B, to: A, amount: 5000 });
-    expect(l.ignoredTransfers).toBe(1);
-  });
-
-  test("lists months still waiting for salaries, newest first", () => {
+  test("lists open months still waiting for salaries, newest first", () => {
     const l = computeLedger(
       PAIR,
       [
@@ -214,36 +255,147 @@ describe("computeLedger", () => {
       ],
       [salary(A, OCT, 1), salary(B, OCT, 1)],
       [],
+      DEC,
     );
     expect(l.waitingMonths).toEqual([NOV]);
     expect(l.balance).toEqual({ kind: "owes", from: B, to: A, amount: 10000 });
   });
+
+  test("ended open months without waiting costs are settleable, with their summed balance", () => {
+    const l = computeLedger(
+      PAIR,
+      [
+        expense({ month: SEP, amount: 2000 }),
+        expense({ month: OCT, amount: 6000 }),
+        expense({ month: NOV, split: "income" }),
+        expense({ month: DEC, amount: 100000 }),
+      ],
+      [],
+      [],
+      DEC,
+    );
+    expect(l.settleable).toEqual({
+      months: [OCT, SEP],
+      balance: { kind: "owes", from: B, to: A, amount: 4000 },
+    });
+  });
+
+  test("the current month and later months are never settleable", () => {
+    const l = computeLedger(PAIR, [expense({ month: NOV }), expense({ month: DEC })], [], [], NOV);
+    expect(l.settleable).toEqual({ months: [], balance: { kind: "even" } });
+  });
+
+  test("an even month is settleable with nothing to pay", () => {
+    const l = computeLedger(
+      PAIR,
+      [expense({ month: OCT, paidBy: A }), expense({ month: OCT, paidBy: B })],
+      [],
+      [],
+      NOV,
+    );
+    expect(l.settleable).toEqual({ months: [OCT], balance: { kind: "even" } });
+  });
+
+  test("settled months are not settleable again", () => {
+    const l = computeLedger(
+      PAIR,
+      [expense({ month: OCT })],
+      [],
+      [settledOn(OCT, { kind: "owes", from: B, to: A, amount: 5000 })],
+      NOV,
+    );
+    expect(l.settleable).toEqual({ months: [], balance: { kind: "even" } });
+    expect(l.balance).toEqual({ kind: "even" });
+  });
+
+  test("archived months are tombstones, newest first, and never in the months list", () => {
+    const l = computeLedger(
+      PAIR,
+      [expense({ month: NOV })],
+      [],
+      [archivedOn(SEP, 3000), settledOn(NOV, { kind: "even" }), archivedOn(OCT, 1000)],
+      DEC,
+    );
+    expect(l.months.map((m) => m.month)).toEqual([NOV]);
+    expect(l.archived).toEqual([
+      {
+        month: OCT,
+        settledAt: 10,
+        purgedAt: 20,
+        total: 1000,
+        settlement: { kind: "owes", from: B, to: A, amount: 500 },
+      },
+      {
+        month: SEP,
+        settledAt: 10,
+        purgedAt: 20,
+        total: 3000,
+        settlement: { kind: "owes", from: B, to: A, amount: 1500 },
+      },
+    ]);
+  });
 });
 
-describe("balanceWithTransfer", () => {
-  test("adding a transfer from the debtor reduces what they owe; removing restores it", () => {
-    const owes = { kind: "owes", from: B, to: A, amount: 5000 } as const;
-    const t = { from: B, to: A, amount: 2000 };
-    expect(balanceWithTransfer(PAIR, owes, t, "add")).toEqual({ ...owes, amount: 3000 });
-    expect(balanceWithTransfer(PAIR, { ...owes, amount: 3000 }, t, "remove")).toEqual(owes);
+describe("monthSettleability", () => {
+  const summary = (over: Partial<MonthSummary> = {}): MonthSummary => ({
+    ...summarizeMonth(OCT, PAIR, [expense({ month: OCT })], [], OPEN),
+    ...over,
   });
 
-  test("settling exactly evens out, overpaying flips", () => {
-    const owes = { kind: "owes", from: B, to: A, amount: 5000 } as const;
-    expect(balanceWithTransfer(PAIR, owes, { from: B, to: A, amount: 5000 }, "add")).toEqual({
-      kind: "even",
-    });
-    expect(balanceWithTransfer(PAIR, owes, { from: B, to: A, amount: 6000 }, "add")).toEqual({
-      kind: "owes",
-      from: A,
-      to: B,
-      amount: 1000,
+  test("an ended open month with final costs can be settled for its balance", () => {
+    expect(monthSettleability(summary(), NOV)).toEqual({
+      kind: "settleable",
+      balance: { kind: "owes", from: B, to: A, amount: 5000 },
     });
   });
 
-  test("a transfer outside the pair changes nothing", () => {
+  test("says why a month cannot be settled", () => {
+    expect(monthSettleability(summary(), OCT)).toEqual({ kind: "not_ended" });
+    expect(monthSettleability(summary({ total: 0, equalTotal: 0 }), NOV)).toEqual({
+      kind: "empty",
+    });
+    expect(monthSettleability(summary({ waitingTotal: 1 }), NOV)).toEqual({ kind: "waiting" });
     expect(
-      balanceWithTransfer(PAIR, { kind: "even" }, { from: C, to: A, amount: 1 }, "add"),
-    ).toEqual({ kind: "even" });
+      monthSettleability(summary({ status: settledOn(OCT, { kind: "even" }).status }), NOV),
+    ).toEqual({ kind: "settled" });
+    expect(monthSettleability(summary({ status: archivedOn(OCT, 1).status }), NOV)).toEqual({
+      kind: "archived",
+    });
+  });
+});
+
+describe("monthUnsettleability", () => {
+  test("a settled month can be reopened until its details are due for deletion", () => {
+    const { status } = settledOn(OCT, { kind: "even" });
+    expect(monthUnsettleability(status, new Date(10))).toEqual({ kind: "unsettleable" });
+    expect(monthUnsettleability(status, new Date(9 + SETTLEMENT_RETENTION_MS))).toEqual({
+      kind: "unsettleable",
+    });
+    expect(monthUnsettleability(status, new Date(10 + SETTLEMENT_RETENTION_MS))).toEqual({
+      kind: "archived",
+    });
+    expect(monthUnsettleability(archivedOn(OCT, 1).status, new Date(0))).toEqual({
+      kind: "archived",
+    });
+    expect(monthUnsettleability(OPEN, new Date(0))).toEqual({ kind: "open" });
+  });
+});
+
+describe("monthLock", () => {
+  test("only open months accept changes", () => {
+    expect(monthLock(OPEN)).toBeNull();
+    expect(monthLock(settledOn(OCT, { kind: "even" }).status)).toBe("settled");
+    expect(monthLock(archivedOn(OCT, 1).status)).toBe("archived");
+  });
+});
+
+describe("sameBalance", () => {
+  test("compares direction and amount", () => {
+    const owes = { kind: "owes", from: B, to: A, amount: 5 } as const;
+    expect(sameBalance({ kind: "even" }, { kind: "even" })).toBe(true);
+    expect(sameBalance(owes, { ...owes })).toBe(true);
+    expect(sameBalance(owes, { ...owes, amount: 6 })).toBe(false);
+    expect(sameBalance(owes, { ...owes, from: A, to: B })).toBe(false);
+    expect(sameBalance(owes, { kind: "even" })).toBe(false);
   });
 });

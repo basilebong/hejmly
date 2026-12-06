@@ -7,7 +7,6 @@ import {
   HourglassMediumIcon,
   PlusIcon,
   ReceiptIcon,
-  TrashIcon,
 } from "@phosphor-icons/react";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import { type ReactElement, type ReactNode, type Ref, useId } from "react";
@@ -18,16 +17,14 @@ import {
   type Month,
   type MonthSummary,
   monthShareText,
-  partnerOf,
   ratioPercent,
   type SalaryNudge,
-  type Transfer,
   waitingLabel,
 } from "../shared/index.ts";
 import { Avatar } from "./Avatar.tsx";
 import { cardClass, iconButtonClass, sectionLabelClass } from "./classes.ts";
 import { cn } from "./cn.ts";
-import { longDay, money, moneyParts, monthName, plainAmount, shortDay } from "./format.ts";
+import { money, moneyParts, monthName, plainAmount } from "./format.ts";
 
 const menuItemClass =
   "flex min-h-11 w-full cursor-default select-none items-center gap-3 px-3.5 py-2.5 text-[14px] font-medium outline-none data-[highlighted]:bg-slate-50";
@@ -37,11 +34,9 @@ const menuContentClass =
 
 export const ExpensesTopBar = ({
   partnerName,
-  onShowHistory,
   onForgetLayouts,
 }: {
   partnerName: string | null;
-  onShowHistory: () => void;
   onForgetLayouts: () => void;
 }): ReactElement => (
   <header className="flex shrink-0 items-start justify-between bg-white px-5 pt-[max(env(safe-area-inset-top),0.5rem)] pb-3">
@@ -63,10 +58,6 @@ export const ExpensesTopBar = ({
       </DropdownMenu.Trigger>
       <DropdownMenu.Portal>
         <DropdownMenu.Content align="end" sideOffset={4} className={menuContentClass}>
-          <DropdownMenu.Item onSelect={onShowHistory} className={menuItemClass}>
-            <ArrowsLeftRightIcon size={20} className="text-slate-600" />
-            Settle-up history
-          </DropdownMenu.Item>
           <DropdownMenu.Item onSelect={onForgetLayouts} className={menuItemClass}>
             <FileXIcon size={20} className="text-slate-600" />
             Forget saved column layouts
@@ -124,17 +115,6 @@ export const WaitingBadge = ({
   </span>
 );
 
-export const transferSentence = (
-  transfer: Pick<Transfer, "from" | "to" | "amount">,
-  household: Household,
-): string => {
-  const partner = partnerOf(household).name;
-  const amount = money(transfer.amount, household.currency);
-  return transfer.from === household.me
-    ? `You paid ${partner} ${amount}`
-    : `${partner} paid you ${amount}`;
-};
-
 const nudgeCopy = (
   nudge: Exclude<SalaryNudge, { kind: "none" }>,
 ): { title: string; body: string } => {
@@ -159,22 +139,18 @@ type BalanceCardProps = {
   household: Household;
   ledger: Ledger;
   nudge: SalaryNudge;
-  lastTransfer: Transfer | null;
   headingRef?: Ref<HTMLHeadingElement>;
   nudgeId?: string;
   onAddSalary: (month: Month) => void;
-  onShowHistory: () => void;
 };
 
 export const BalanceCard = ({
   household,
   ledger,
   nudge,
-  lastTransfer,
   headingRef,
   nudgeId,
   onAddSalary,
-  onShowHistory,
 }: BalanceCardProps): ReactElement => {
   const headingId = useId();
   const headline = balanceHeadline(ledger.balance, household);
@@ -210,7 +186,7 @@ export const BalanceCard = ({
           />
         </div>
         <p className="mt-2 text-[13px] text-slate-500">
-          {headline.kind === "even" ? "Nothing to settle" : "Across all months, after settle-ups"}
+          {headline.kind === "even" ? "Nothing open to settle" : "Across months not settled yet"}
         </p>
       </div>
       {nudge.kind !== "none" && (
@@ -227,22 +203,6 @@ export const BalanceCard = ({
             </button>
           )}
         </div>
-      )}
-      {lastTransfer !== null && (
-        <button
-          type="button"
-          onClick={onShowHistory}
-          aria-haspopup="dialog"
-          className="flex min-h-14 w-full items-center gap-3 border-t border-slate-100 px-5 py-2.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-slate-900 focus-visible:ring-inset active:bg-slate-50"
-        >
-          <span className="min-w-0 flex-1">
-            <span className="block text-xs text-slate-500">Last settle-up</span>
-            <span className="block truncate text-sm text-slate-800 tabular-nums">
-              {shortDay(lastTransfer.date)} · {transferSentence(lastTransfer, household)}
-            </span>
-          </span>
-          <CaretRightIcon size={16} weight="bold" className="text-slate-300" aria-hidden="true" />
-        </button>
       )}
     </section>
   );
@@ -404,37 +364,3 @@ export const EmptyExpenses = (): ReactElement => (
     </div>
   </div>
 );
-
-export const SettleHistoryList = ({
-  transfers,
-  household,
-  onRemove,
-}: {
-  transfers: readonly Transfer[];
-  household: Household;
-  onRemove: (transfer: Transfer, trigger: HTMLButtonElement) => void;
-}): ReactElement =>
-  transfers.length === 0 ? (
-    <p className="px-5 py-6 text-center text-sm text-slate-600">No settle-ups yet.</p>
-  ) : (
-    <ul className="divide-y divide-slate-100 px-5">
-      {transfers.map((t) => (
-        <li key={t.id} className="flex min-h-14 items-center gap-3 py-2">
-          <span className="min-w-0 flex-1">
-            <span className="block text-[15px] font-medium text-slate-900">{longDay(t.date)}</span>
-            <span className="block truncate text-sm text-slate-600 tabular-nums">
-              {transferSentence(t, household)}
-            </span>
-          </span>
-          <button
-            type="button"
-            onClick={(e) => onRemove(t, e.currentTarget)}
-            aria-label={`Remove settle-up of ${money(t.amount, household.currency)} on ${longDay(t.date)}`}
-            className={cn(iconButtonClass, "-mr-2.5")}
-          >
-            <TrashIcon size={18} aria-hidden="true" />
-          </button>
-        </li>
-      ))}
-    </ul>
-  );

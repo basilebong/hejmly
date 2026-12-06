@@ -3,7 +3,6 @@ import { parseUserId } from "@hejmly/core/shared";
 import { parseDay, parseMonth } from "./calendar.ts";
 import { computeLedger, type LedgerExpense } from "./ledger.ts";
 import {
-  afterRemovingTransfer,
   balanceHeadline,
   defaultExpenseDay,
   diffExpense,
@@ -23,6 +22,7 @@ const A = parseUserId("u_a");
 const B = parseUserId("u_b");
 const OCT = parseMonth("2026-10");
 const NOV = parseMonth("2026-11");
+const DEC = parseMonth("2026-12");
 
 const household = (me = A): Household => ({
   currency: "CHF",
@@ -31,32 +31,6 @@ const household = (me = A): Household => ({
     { id: A, name: "Basile", initial: "B" },
     { id: B, name: "Anna", initial: "A" },
   ],
-});
-
-describe("afterRemovingTransfer", () => {
-  const fmt = (n: number): string => `CHF ${(n / 100).toFixed(2)}`;
-  test("states the balance that results, in whichever direction it lands", () => {
-    const sent = { from: A, to: B, amount: 82700 };
-    expect(afterRemovingTransfer(sent, { kind: "even" }, household(), fmt)).toBe(
-      "Afterwards: You owe Anna CHF 827.00.",
-    );
-    expect(
-      afterRemovingTransfer(
-        sent,
-        { kind: "owes", from: B, to: A, amount: 20000 },
-        household(),
-        fmt,
-      ),
-    ).toBe("Afterwards: You owe Anna CHF 627.00.");
-    expect(
-      afterRemovingTransfer(
-        sent,
-        { kind: "owes", from: B, to: A, amount: 82700 },
-        household(),
-        fmt,
-      ),
-    ).toBe("Afterwards you're even.");
-  });
 });
 
 describe("monthShareText", () => {
@@ -176,6 +150,7 @@ describe("salaryNudge", () => {
       ],
       [{ userId: B, month: OCT, amount: 1 }],
       [],
+      DEC,
     );
     expect(salaryNudge(ledger, household())).toEqual({
       kind: "mine",
@@ -190,6 +165,7 @@ describe("salaryNudge", () => {
       [{ amount: 100, paidBy: A, split: "income", month: NOV }],
       [{ userId: A, month: NOV, amount: 1 }],
       [],
+      DEC,
     );
     expect(salaryNudge(ledger, household())).toEqual({
       kind: "partner",
@@ -205,13 +181,14 @@ describe("salaryNudge", () => {
       [{ amount: 100, paidBy: A, split: "equal", month: NOV }],
       [],
       [],
+      DEC,
     );
     expect(salaryNudge(ledger, household())).toEqual({ kind: "none" });
   });
 });
 
 describe("settleUpState", () => {
-  test("settles what is final and says what is still waiting", () => {
+  test("offers the ended, final months and says what is still waiting", () => {
     const ledger = computeLedger(
       pair,
       [
@@ -220,15 +197,29 @@ describe("settleUpState", () => {
       ],
       [],
       [],
+      DEC,
     );
     expect(settleUpState(ledger)).toEqual({
       kind: "ready",
-      from: B,
-      to: A,
-      amount: 500,
+      months: [OCT],
+      balance: { kind: "owes", from: B, to: A, amount: 500 },
       waiting: [NOV],
     });
-    expect(settleUpState(computeLedger(pair, [], [], []))).toEqual({ kind: "even", waiting: [] });
+  });
+
+  test("nothing to settle while only the current month has expenses", () => {
+    const ledger = computeLedger(
+      pair,
+      [{ amount: 1000, paidBy: A, split: "equal", month: DEC }],
+      [],
+      [],
+      DEC,
+    );
+    expect(settleUpState(ledger)).toEqual({ kind: "nothing", waiting: [] });
+    expect(settleUpState(computeLedger(pair, [], [], [], DEC))).toEqual({
+      kind: "nothing",
+      waiting: [],
+    });
   });
 });
 

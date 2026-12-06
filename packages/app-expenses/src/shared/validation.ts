@@ -78,13 +78,18 @@ export type ImportInput = v.InferOutput<typeof ImportInputSchema>;
 export const SalaryInputSchema = v.object({ amount: MinorSchema });
 export type SalaryInput = v.InferOutput<typeof SalaryInputSchema>;
 
-export const CreateTransferInputSchema = v.pipe(
-  v.object({
-    date: InputDaySchema,
-    from: PartnerIdSchema,
-    to: PartnerIdSchema,
-    amount: PositiveMinorSchema,
-  }),
-  v.check((t) => t.from !== t.to, "A transfer goes from one partner to the other"),
-);
-export type CreateTransferInput = v.InferOutput<typeof CreateTransferInputSchema>;
+export const BalanceInputSchema = v.variant("kind", [
+  v.object({ kind: v.literal("even") }),
+  v.pipe(
+    v.object({
+      kind: v.literal("owes"),
+      from: PartnerIdSchema,
+      to: PartnerIdSchema,
+      amount: v.pipe(v.number(), v.safeInteger(), v.minValue(1)),
+    }),
+    v.check((b) => b.from !== b.to, "A balance is owed by one partner to the other"),
+  ),
+]);
+
+export const SettleInputSchema = v.object({ expected: BalanceInputSchema });
+export type SettleInput = v.InferOutput<typeof SettleInputSchema>;

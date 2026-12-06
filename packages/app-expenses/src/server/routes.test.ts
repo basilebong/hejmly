@@ -16,7 +16,8 @@ import {
   MonthResponseSchema,
   OverviewResponseSchema,
   SalaryEnvelopeSchema,
-  TransferEnvelopeSchema,
+  SettledMonthEnvelopeSchema,
+  SettledMonthsSchema,
 } from "../shared/index.ts";
 import { createExpensesRoutes } from "./routes.ts";
 import { createExpensesService } from "./service.ts";
@@ -24,6 +25,7 @@ import { createExpensesService } from "./service.ts";
 const BASILE_EMAIL = "basile@example.com";
 const ANNA_EMAIL = "anna@example.com";
 const FP = "a".repeat(64);
+const NOW = new Date("2026-12-10T12:00:00Z");
 
 type Person = { userId: string; cookie: string };
 
@@ -54,6 +56,8 @@ const withExpenses = async (fn: (ctx: Ctx) => Promise<void>): Promise<void> => {
       const service = createExpensesService(db, {
         isMember: membership.allowsEmail,
         currency: "CHF",
+        timeZone: "Europe/Zurich",
+        now: () => NOW,
       });
       const app = new Hono<{ Variables: SessionVariables }>()
         .use("/api/*", createRequireSession(auth, membership))
@@ -138,14 +142,6 @@ describe("responses match the client's schemas", () => {
         SalaryEnvelopeSchema,
       );
       await ok(
-        send(app, "/transfers", {
-          method: "POST",
-          cookie: basile.cookie,
-          body: { date: "2026-11-30", from: basile.userId, to: anna.userId, amount: 1 },
-        }),
-        TransferEnvelopeSchema,
-      );
-      await ok(
         send(app, "/imports", {
           method: "POST",
           cookie: basile.cookie,
@@ -179,6 +175,35 @@ describe("responses match the client's schemas", () => {
       );
       expect(month.expenses).toHaveLength(2);
       expect(month.summary.weights.kind).toBe("missing");
+      await ok(
+        send(app, "/months/2026-10/settlement", {
+          method: "POST",
+          cookie: basile.cookie,
+          body: {
+            expected: { kind: "owes", from: anna.userId, to: basile.userId, amount: 2 },
+          },
+        }),
+        SettledMonthEnvelopeSchema,
+      );
+      const settledOverview = await ok(
+        send(app, "/overview", { cookie: basile.cookie }),
+        OverviewResponseSchema,
+      );
+      expect(settledOverview.ledger.months.map((m) => m.status.kind)).toEqual(["open", "settled"]);
+      await ok(
+        send(app, "/months/2026-10/settlement", { method: "DELETE", cookie: basile.cookie }),
+        SettledMonthEnvelopeSchema,
+      );
+      await ok(
+        send(app, "/settlements", {
+          method: "POST",
+          cookie: basile.cookie,
+          body: {
+            expected: { kind: "owes", from: anna.userId, to: basile.userId, amount: 2 },
+          },
+        }),
+        SettledMonthsSchema,
+      );
     });
   });
 });
@@ -195,8 +220,9 @@ describe("auth", () => {
         ["POST", "/imports"],
         ["GET", "/imports/fingerprints?paidBy=u1"],
         ["PUT", "/salaries/2026-11"],
-        ["POST", "/transfers"],
-        ["DELETE", "/transfers/x"],
+        ["POST", "/months/2026-11/settlement"],
+        ["DELETE", "/months/2026-11/settlement"],
+        ["POST", "/settlements"],
       ] as const) {
         expect((await send(app, path, { method })).status).toBe(401);
       }
@@ -460,33 +486,169 @@ describe("salaries", () => {
   });
 });
 
-describe("transfers", () => {
-  test("record and remove a settle-up", async () => {
+describe("settlements", () => {
+  const owes = (from: string, to: string, amount: number) => ({
+    expected: { kind: "owes", from, to, amount },
+  });
+
+  test("settle a month, reopen it, then settle everything; each step is audited", async () => {
     await withExpenses(async ({ app, db, basile, anna }) => {
-      const res = await send(app, "/transfers", {
+      await send(app, "/items", {
         method: "POST",
         cookie: anna.cookie,
-        body: { date: "2026-11-30", from: anna.userId, to: basile.userId, amount: 100 },
+        body: expenseBody(basile.userId),
       });
-      expect(res.status).toBe(201);
-      const created = v.parse(v.object({ transfer: IdBody }), await json(res));
-      const removed = await send(app, `/transfers/${created.transfer.id}`, {
+      const settled = await send(app, "/months/2026-11/settlement", {
+        method: "POST",
+        cookie: anna.cookie,
+        body: owes(anna.userId, basile.userId, 60000),
+      });
+      expect(settled.status).toBe(201);
+      expect(await json(settled)).toMatchObject({
+        summary: { month: "2026-11", status: { kind: "settled", settledAt: NOW.getTime() } },
+      });
+
+      const reopened = await send(app, "/months/2026-11/settlement", {
         method: "DELETE",
         cookie: basile.cookie,
       });
-      expect(removed.status).toBe(200);
-      expect(auditActions(db)).toEqual(["expenses.create_transfer", "expenses.remove_transfer"]);
+      expect(reopened.status).toBe(200);
+      expect(await json(reopened)).toMatchObject({
+        summary: { month: "2026-11", status: { kind: "open" } },
+      });
+
+      const all = await send(app, "/settlements", {
+        method: "POST",
+        cookie: basile.cookie,
+        body: owes(anna.userId, basile.userId, 60000),
+      });
+      expect(all.status).toBe(201);
+      expect(await json(all)).toMatchObject({ months: [{ month: "2026-11" }] });
+
+      expect(auditActions(db)).toEqual([
+        "expenses.create_expense",
+        "expenses.settle_month",
+        "expenses.unsettle_month",
+        "expenses.settle_all",
+      ]);
+      expect(
+        db.$client
+          .query<{ metadata: string }, []>(
+            "SELECT metadata_json AS metadata FROM audit_log WHERE action LIKE 'expenses.%settle%' ORDER BY created_at, rowid",
+          )
+          .all()
+          .map((r): unknown => JSON.parse(r.metadata)),
+      ).toEqual([{ month: "2026-11" }, { month: "2026-11" }, { months: ["2026-11"] }]);
     });
   });
 
-  test("from and to must differ", async () => {
+  test("a stale balance or an unsettleable month is a 409 that says why", async () => {
+    await withExpenses(async ({ app, basile, anna }) => {
+      await send(app, "/items", {
+        method: "POST",
+        cookie: anna.cookie,
+        body: expenseBody(basile.userId),
+      });
+      const stale = await send(app, "/months/2026-11/settlement", {
+        method: "POST",
+        cookie: anna.cookie,
+        body: { expected: { kind: "even" } },
+      });
+      expect(stale.status).toBe(409);
+      expect(await json(stale)).toMatchObject({ kind: "settlement_stale" });
+
+      const current = await send(app, "/months/2026-12/settlement", {
+        method: "POST",
+        cookie: anna.cookie,
+        body: { expected: { kind: "even" } },
+      });
+      expect(current.status).toBe(409);
+      expect(await json(current)).toEqual({
+        kind: "month_not_settleable",
+        month: "2026-12",
+        reason: "not_ended",
+      });
+
+      const notSettled = await send(app, "/months/2026-11/settlement", {
+        method: "DELETE",
+        cookie: anna.cookie,
+      });
+      expect(notSettled.status).toBe(409);
+      expect(await json(notSettled)).toEqual({ kind: "month_not_settled", month: "2026-11" });
+    });
+  });
+
+  test("validation failures are 400, an oversized body is 413", async () => {
     await withExpenses(async ({ app, basile }) => {
-      const res = await send(app, "/transfers", {
+      for (const [path, body] of [
+        ["/months/2026-11/settlement", {}],
+        ["/months/2026-11/settlement", { expected: { kind: "owes", amount: 5 } }],
+        ["/months/2026-13/settlement", { expected: { kind: "even" } }],
+        ["/months/0050-03/settlement", { expected: { kind: "even" } }],
+        ["/settlements", { expected: null }],
+        ["/settlements", { expected: { kind: "owes", from: "u_a", to: "u_a", amount: 1 } }],
+      ] as const) {
+        const res = await send(app, path, { method: "POST", cookie: basile.cookie, body });
+        expect({ path, body, status: res.status }).toEqual({ path, body, status: 400 });
+      }
+      const badMonth = await send(app, "/months/november/settlement", {
+        method: "DELETE",
+        cookie: basile.cookie,
+      });
+      expect(badMonth.status).toBe(400);
+      const tooLarge = await send(app, "/settlements", {
         method: "POST",
         cookie: basile.cookie,
-        body: { date: "2026-11-30", from: basile.userId, to: basile.userId, amount: 100 },
+        raw: JSON.stringify({ expected: { kind: "even" }, pad: "x".repeat(20 * 1024) }),
       });
-      expect(res.status).toBe(400);
+      expect(tooLarge.status).toBe(413);
+    });
+  });
+
+  test("every write into a settled month is a 409 month_locked", async () => {
+    await withExpenses(async ({ app, basile, anna }) => {
+      const created = v.parse(
+        ExpenseBody,
+        await json(
+          await send(app, "/items", {
+            method: "POST",
+            cookie: anna.cookie,
+            body: expenseBody(basile.userId),
+          }),
+        ),
+      );
+      await send(app, "/months/2026-11/settlement", {
+        method: "POST",
+        cookie: anna.cookie,
+        body: owes(anna.userId, basile.userId, 60000),
+      });
+      const locked = { kind: "month_locked", months: [{ month: "2026-11", status: "settled" }] };
+      for (const [method, path, body] of [
+        ["POST", "/items", expenseBody(basile.userId)],
+        ["PATCH", `/items/${created.expense.id}`, { amount: 1 }],
+        ["DELETE", `/items/${created.expense.id}`, undefined],
+        ["PUT", "/salaries/2026-11", { amount: 1 }],
+        [
+          "POST",
+          "/imports",
+          {
+            paidBy: basile.userId,
+            rows: [
+              {
+                date: "2026-11-05",
+                description: "Coop",
+                amount: 5,
+                split: "equal",
+                fingerprint: FP,
+              },
+            ],
+          },
+        ],
+      ] as const) {
+        const res = await send(app, path, { method, cookie: basile.cookie, body });
+        expect({ method, path, status: res.status }).toEqual({ method, path, status: 409 });
+        expect(await json(res)).toEqual(locked);
+      }
     });
   });
 });

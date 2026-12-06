@@ -24,6 +24,7 @@ import {
   meOf,
   minorDigits,
   monthOf,
+  monthsSentence,
   parseExpenseDraft,
   parseMoneyInput,
   parseSalaryDraft,
@@ -501,11 +502,10 @@ export const SalaryForm = ({
 export type SettleUpFormProps = {
   state: SettleUpState;
   household: Household;
-  today: Day;
   onCopy: (plain: string) => void;
   balance: BalanceFreshness;
   onCheckAgain: () => void;
-  onRecord: (date: Day) => void;
+  onSettle: () => void;
   onClose: () => void;
 };
 
@@ -521,7 +521,7 @@ const balanceStatus = (balance: BalanceFreshness): string =>
 const waitingNote = (waiting: readonly Month[]): string | null =>
   waiting.length === 0
     ? null
-    : `${waiting.map((m) => monthName(m, false)).join(", ")} ${waiting.length === 1 ? "is" : "are"} still waiting for salaries. Those by-salary costs are added to the balance once they're in.`;
+    : `${waiting.map((m) => monthName(m, false)).join(", ")} ${waiting.length === 1 ? "is" : "are"} still waiting for salaries, so ${waiting.length === 1 ? "it" : "they"} can't be settled yet.`;
 
 export const plainForCopy = (minor: number, currency: string): string => {
   const digits = minorDigits(currency);
@@ -531,25 +531,23 @@ export const plainForCopy = (minor: number, currency: string): string => {
 export const SettleUpForm = ({
   state,
   household,
-  today,
   balance,
   onCheckAgain,
   onCopy,
-  onRecord,
+  onSettle,
   onClose,
 }: SettleUpFormProps): ReactElement => {
-  const [date, setDate] = useState<string>(today);
-  const [error, setError] = useState<string | undefined>(undefined);
-  const dateId = useId();
   const closeButton = (
     <button type="button" onClick={onClose} className={secondaryButtonClass}>
       Close
     </button>
   );
   return match(state)
-    .with({ kind: "even" }, (s) => (
+    .with({ kind: "nothing" }, (s) => (
       <FormShell onSubmit={(e) => e.preventDefault()} footer={closeButton}>
-        <p className="text-sm leading-relaxed text-slate-700">Nothing to settle right now.</p>
+        <p className="text-sm leading-relaxed text-slate-700">
+          Nothing to settle right now. A month can be settled once it has ended.
+        </p>
         {waitingNote(s.waiting) !== null && (
           <p className="mt-3 text-[13px] leading-relaxed text-amber-800">
             {waitingNote(s.waiting)}
@@ -558,21 +556,17 @@ export const SettleUpForm = ({
       </FormShell>
     ))
     .with({ kind: "ready" }, (s) => {
-      const payer = household.partners.find((p) => p.id === s.from);
-      const receiver = household.partners.find((p) => p.id === s.to);
+      const months = monthsSentence(s.months, (m) => monthName(m, false));
+      const owes = s.balance.kind === "owes" ? s.balance : null;
+      const payer = household.partners.find((p) => p.id === owes?.from);
+      const receiver = household.partners.find((p) => p.id === owes?.to);
       const partner = partnerOf(household).name;
       return (
         <FormShell
           onSubmit={(e) => {
             e.preventDefault();
             if (balance !== "fresh") return;
-            const day = tryParseDay(date);
-            if (day === null || day > today) {
-              setError("Pick a date up to today.");
-              return;
-            }
-            setError(undefined);
-            onRecord(day);
+            onSettle();
           }}
           footer={
             <>
@@ -586,7 +580,7 @@ export const SettleUpForm = ({
                   disabled={balance !== "fresh"}
                   className={cn(primaryButtonClass, "disabled:opacity-60")}
                 >
-                  {balance === "fresh" ? "Record settle-up" : "Checking the balance…"}
+                  {balance === "fresh" ? `Settle ${months}` : "Checking the balance…"}
                 </button>
               )}
               <button type="button" onClick={onClose} className={ghostButtonClass}>
@@ -604,48 +598,37 @@ export const SettleUpForm = ({
               balance !== "fresh" && "opacity-50",
             )}
           >
-            <div className="flex items-center justify-center gap-3" aria-hidden="true">
-              {payer !== undefined && <Avatar person={payer} size={40} decorative />}
-              <ArrowRightIcon size={20} weight="bold" className="text-slate-500" />
-              {receiver !== undefined && <Avatar person={receiver} size={40} decorative />}
-            </div>
-            <p className="mt-2.5 text-sm text-slate-600">
-              {s.from === household.me ? `You pay ${partner}` : `${partner} pays you`}
-            </p>
-            <div className="mt-1">
-              <MoneyHero amount={s.amount} currency={household.currency} size="md" />
-            </div>
-            <button
-              type="button"
-              disabled={balance !== "fresh"}
-              onClick={() => onCopy(plainForCopy(s.amount, household.currency))}
-              className="mx-auto mt-1.5 flex min-h-11 items-center gap-1.5 rounded-full px-3 text-[15px] font-medium text-slate-700 outline-none focus-visible:ring-2 focus-visible:ring-slate-900 active:bg-slate-200"
-            >
-              <CopySimpleIcon size={16} aria-hidden="true" />
-              Copy amount
-            </button>
-          </div>
-          <div className="mt-5">
-            <label htmlFor={dateId} className={fieldLabelClass}>
-              Transfer date
-            </label>
-            <input
-              id={dateId}
-              type="date"
-              inputMode="none"
-              autoComplete="off"
-              autoCapitalize="off"
-              max={today}
-              value={date}
-              {...describedBy(`${dateId}-error`, error)}
-              onChange={(e) => setDate(e.target.value)}
-              className={inputClass}
-            />
-            <FieldError id={`${dateId}-error`} message={error} />
+            {owes === null ? (
+              <p className="pb-2 text-sm text-slate-700">Each paid their share. Nothing to pay.</p>
+            ) : (
+              <>
+                <div className="flex items-center justify-center gap-3" aria-hidden="true">
+                  {payer !== undefined && <Avatar person={payer} size={40} decorative />}
+                  <ArrowRightIcon size={20} weight="bold" className="text-slate-500" />
+                  {receiver !== undefined && <Avatar person={receiver} size={40} decorative />}
+                </div>
+                <p className="mt-2.5 text-sm text-slate-600">
+                  {owes.from === household.me ? `You pay ${partner}` : `${partner} pays you`}
+                </p>
+                <div className="mt-1">
+                  <MoneyHero amount={owes.amount} currency={household.currency} size="md" />
+                </div>
+                <button
+                  type="button"
+                  disabled={balance !== "fresh"}
+                  onClick={() => onCopy(plainForCopy(owes.amount, household.currency))}
+                  className="mx-auto mt-1.5 flex min-h-11 items-center gap-1.5 rounded-full px-3 text-[15px] font-medium text-slate-700 outline-none focus-visible:ring-2 focus-visible:ring-slate-900 active:bg-slate-200"
+                >
+                  <CopySimpleIcon size={16} aria-hidden="true" />
+                  Copy amount
+                </button>
+              </>
+            )}
           </div>
           <p className="mt-4 text-[13px] leading-relaxed text-slate-600">
-            Covers everything that's final up to now. Afterwards the balance is{" "}
-            {money(0, household.currency)}.
+            Covers {months}. Settling locks {s.months.length === 1 ? "it" : "them"}, and{" "}
+            {s.months.length === 1 ? "its" : "their"} expenses and salaries are deleted 7 days
+            later.
           </p>
           {waitingNote(s.waiting) !== null && (
             <p className="mt-2 text-[13px] leading-relaxed text-amber-800">

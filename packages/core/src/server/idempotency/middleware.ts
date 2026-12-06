@@ -8,6 +8,13 @@ const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
 
 type IdentityVariables = { user: { id: string } };
 
+export const pruneIdempotencyKeys = (db: Db, now: Date, ttlMs: number = DEFAULT_TTL_MS): number =>
+  db
+    .delete(idempotencyKeys)
+    .where(lt(idempotencyKeys.createdAt, new Date(now.getTime() - ttlMs)))
+    .returning({ id: idempotencyKeys.id })
+    .all().length;
+
 export const createIdempotency = (db: Db, ttlMs: number = DEFAULT_TTL_MS) =>
   createMiddleware<{ Variables: IdentityVariables }>(async (c, next) => {
     const key = c.req.header("Idempotency-Key");
@@ -47,7 +54,5 @@ export const createIdempotency = (db: Db, ttlMs: number = DEFAULT_TTL_MS) =>
         createdAt: new Date(),
       })
       .onConflictDoNothing();
-    await db
-      .delete(idempotencyKeys)
-      .where(lt(idempotencyKeys.createdAt, new Date(Date.now() - ttlMs)));
+    pruneIdempotencyKeys(db, new Date(), ttlMs);
   });

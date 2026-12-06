@@ -54,9 +54,6 @@ export const MonthHeader = ({
           ) : (
             <WaitingBadge label={waiting} />
           )}
-          <p className="mt-1 text-[13px] text-slate-600">
-            Settle-ups count toward the overall balance, not a single month.
-          </p>
         </div>
       </div>
     </header>
