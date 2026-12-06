@@ -102,6 +102,19 @@ describe("importReducer", () => {
     expect(s.mapping?.dateFormat).toBe("MM/DD/YYYY");
   });
 
+  test("a known layout is not trusted to settle an ambiguous day/month order", () => {
+    const ambiguous = records(
+      "Date,Text,Amount\n01/02/2026,Rent,-1500.00\n01/05/2026,Power,-80.00\n",
+    );
+    const s = run(
+      reading,
+      { kind: "file_read", token: 1, result: { kind: "ok", value: ambiguous } },
+      { kind: "start", saved: { ...SAVED, dateFormat: "DD/MM/YYYY" }, digits: 2 },
+    );
+    expect(s.step.kind).toBe("columns");
+    expect(s.remembered).toBe(false);
+  });
+
   test("an unknown layout goes to step 2 with a suggested mapping", () => {
     const s = run(reading, read, { kind: "start", saved: null, digits: 2 });
     expect(s.step.kind).toBe("columns");

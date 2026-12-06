@@ -2,6 +2,7 @@ import {
   type Candidate,
   type ColumnMapping,
   type CsvRecord,
+  dateOrderQuestion,
   draftMapping,
   EMPTY_PICKS,
   type FileProblem,
@@ -77,7 +78,12 @@ const start = (state: ImportState, saved: ColumnMapping | null, digits: number):
   }
   const records = state.file.records;
   const preview = saved === null ? null : previewStatement(records, saved, digits);
-  if (saved !== null && preview?.problem === null && preview.unread.length === 0) {
+  if (
+    saved !== null &&
+    preview?.problem === null &&
+    preview.unread.length === 0 &&
+    dateOrderQuestion(records, saved) === null
+  ) {
     return { ...state, mapping: saved, remembered: true, step: PICKING };
   }
   return { ...state, mapping: draftMapping(records), remembered: false, step: { kind: "columns" } };
