@@ -3,6 +3,7 @@ import {
   type ComponentProps,
   createContext,
   type ReactNode,
+  useCallback,
   useContext,
   useRef,
   useState,
@@ -16,7 +17,9 @@ import { nextSurface, type Surface, type SurfaceState } from "@/lib/dialog-surfa
 import { focusInsideOnOpen } from "@/lib/open-auto-focus";
 import {
   type FieldFocus,
+  type FieldFocusStep,
   fieldFocusOnAnimationEnd,
+  fieldFocusOnContentChange,
   fieldFocusOnOpen,
   IDLE_FIELD_FOCUS,
 } from "@/lib/open-field-focus";
@@ -55,9 +58,14 @@ function ResponsiveDialog({ open, onOpenChange, children }: ResponsiveDialogProp
 const contentOf = (event: Event): HTMLElement | null =>
   event.currentTarget instanceof HTMLElement ? event.currentTarget : null;
 
-const focusField = (content: HTMLElement): void => {
+const autofocusField = (content: HTMLElement): HTMLElement | null => {
   const field = content.querySelector("[data-autofocus]");
-  if (!(field instanceof HTMLElement)) return;
+  return field instanceof HTMLElement ? field : null;
+};
+
+const focusField = (content: HTMLElement): void => {
+  const field = autofocusField(content);
+  if (field === null) return;
   field.focus();
   const selectAll = field.getAttribute("data-autofocus") === "select";
   if (selectAll && (field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement)) {
@@ -74,7 +82,28 @@ const runningAnimations = (content: HTMLElement): string[] =>
         : [],
     );
 
-type ResponsiveDialogContentProps = ComponentProps<typeof DialogContent> & {
+const snapshot = (content: HTMLElement) => ({
+  focus: content.ownerDocument.activeElement,
+  fieldPresent: autofocusField(content) !== null,
+});
+
+const watchContent = (content: HTMLElement, onChange: () => void): (() => void) => {
+  const observer = new MutationObserver(onChange);
+  observer.observe(content, {
+    childList: true,
+    subtree: true,
+    attributes: true,
+    attributeFilter: ["data-autofocus", "data-state"],
+  });
+  const document = content.ownerDocument;
+  document.addEventListener("focusin", onChange);
+  return () => {
+    observer.disconnect();
+    document.removeEventListener("focusin", onChange);
+  };
+};
+
+type ResponsiveDialogContentProps = Omit<ComponentProps<typeof DialogContent>, "ref"> & {
   drawerClassName?: string;
 };
 
@@ -87,6 +116,7 @@ function ResponsiveDialogContent({
 }: ResponsiveDialogContentProps) {
   const surface = useContext(SurfaceContext);
   const fieldFocus = useRef<FieldFocus<Element>>(IDLE_FIELD_FOCUS);
+  const stopWatching = useRef<(() => void) | null>(null);
   // Vaul's Drawer.Content always prevents Radix's open auto-focus unless the Root sets
   // `autoFocus` (vaul 1.1.2, dist/index.mjs Content.onOpenAutoFocus); the Dialog does the same
   // so focus starts in the same place on both surfaces. With the default prevented, Radix's
@@ -97,33 +127,54 @@ function ResponsiveDialogContent({
   // A `[data-autofocus]` field is focused only once the drawer has finished sliding in. Focusing
   // it earlier opens the Android keyboard mid-slide, and vaul's keyboard handler then sizes a
   // drawer taller than 80% of the screen from its half-way `top` and never recovers (vaul 1.1.2,
-  // dist/index.mjs:1125-1150).
+  // dist/index.mjs:1125-1150). A field that mounts later, after a query resolves, is focused
+  // when it appears.
+  const apply = useCallback((content: HTMLElement, step: FieldFocusStep<Element>): void => {
+    fieldFocus.current = step.state;
+    if (step.state.kind !== "awaitingField") {
+      stopWatching.current?.();
+      stopWatching.current = null;
+    } else if (stopWatching.current === null) {
+      stopWatching.current = watchContent(content, () =>
+        apply(
+          content,
+          fieldFocusOnContentChange(fieldFocus.current, {
+            ...snapshot(content),
+            open: content.getAttribute("data-state") === "open",
+          }),
+        ),
+      );
+    }
+    if (step.focusNow) focusField(content);
+  }, []);
+  const contentRef = useCallback(
+    (content: HTMLDivElement | null) => () => {
+      if (content !== null) apply(content, { state: IDLE_FIELD_FOCUS, focusNow: false });
+    },
+    [apply],
+  );
   const openAutoFocus = (event: Event): void => {
     focusInsideOnOpen(onOpenAutoFocus, contentOf)(event);
     const content = contentOf(event);
     if (content === null) return;
-    const step = fieldFocusOnOpen(
-      surface,
-      runningAnimations(content),
-      content.ownerDocument.activeElement,
-    );
-    fieldFocus.current = step.state;
-    if (step.focusNow) focusField(content);
+    apply(content, fieldFocusOnOpen(surface, runningAnimations(content), snapshot(content)));
   };
   const animationEnd = (event: AnimationEvent<HTMLDivElement>): void => {
     onAnimationEnd?.(event);
     const content = event.currentTarget;
-    const step = fieldFocusOnAnimationEnd(fieldFocus.current, {
-      animation: event.animationName,
-      ownElement: event.target === content,
-      focus: content.ownerDocument.activeElement,
-    });
-    fieldFocus.current = step.state;
-    if (step.focusNow) focusField(content);
+    apply(
+      content,
+      fieldFocusOnAnimationEnd(fieldFocus.current, {
+        ...snapshot(content),
+        animation: event.animationName,
+        ownElement: event.target === content,
+      }),
+    );
   };
   if (surface === "drawer") {
     return (
       <DrawerContent
+        ref={contentRef}
         className={cn("rounded-t-3xl bg-white outline-none", drawerClassName, className)}
         onOpenAutoFocus={openAutoFocus}
         onAnimationEnd={animationEnd}
@@ -133,6 +184,7 @@ function ResponsiveDialogContent({
   }
   return (
     <DialogContent
+      ref={contentRef}
       className={cn("pt-6", className)}
       onOpenAutoFocus={openAutoFocus}
       onAnimationEnd={animationEnd}
