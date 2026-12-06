@@ -76,7 +76,7 @@ export const SplitToggle = ({
     onValueChange={(next) => {
       onChange(SPLITS.find((s) => s === next) ?? value);
     }}
-    className="grid shrink-0 grid-cols-2 gap-1 rounded-[10px] bg-slate-100 p-0.5"
+    className="grid shrink-0 grid-cols-2 gap-2 rounded-[10px] bg-slate-100 p-0.5"
   >
     <ToggleGroup.Item value="equal" className={splitItemClass}>
       50/50

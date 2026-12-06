@@ -1,4 +1,5 @@
 import { err, ok, type Result, type UserId } from "@hejmly/core/shared";
+import { match } from "ts-pattern";
 import * as v from "valibot";
 import type { Split } from "./ledger.ts";
 import { type MoneyError, type MoneyFormat, parseMoneyInput } from "./money.ts";
@@ -15,24 +16,15 @@ export type ExpenseDraft = {
 export type ExpenseDraftField = "date" | "description" | "amount" | "paidBy";
 export type ExpenseDraftErrors = Partial<Record<ExpenseDraftField, string>>;
 
-const assertNever = (x: never): never => {
-  throw new Error(`Unexpected value: ${String(x)}`);
-};
-
-const moneyMessage = (error: MoneyError, format: MoneyFormat): string => {
-  switch (error) {
-    case "empty":
-      return "Enter an amount";
-    case "format":
-      return `Enter an amount like 12${format.decimal}50`;
-    case "precision":
-      return format.digits === 0 ? "Use whole numbers" : `Use at most ${format.digits} decimals`;
-    case "too_large":
-      return "That amount is too large";
-    default:
-      return assertNever(error);
-  }
-};
+const moneyMessage = (error: MoneyError, format: MoneyFormat): string =>
+  match(error)
+    .with("empty", () => "Enter an amount")
+    .with("format", () => `Enter an amount like 12${format.decimal}50`)
+    .with("precision", () =>
+      format.digits === 0 ? "Use whole numbers" : `Use at most ${format.digits} decimals`,
+    )
+    .with("too_large", () => "That amount is too large")
+    .exhaustive();
 
 const firstMessage = (issues: readonly v.BaseIssue<unknown>[]): string =>
   issues[0]?.message ?? "Invalid value";

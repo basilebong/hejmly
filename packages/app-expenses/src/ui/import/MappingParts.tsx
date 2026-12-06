@@ -1,6 +1,6 @@
 import { CaretRightIcon, WarningCircleIcon } from "@phosphor-icons/react";
 import * as RadioGroup from "@radix-ui/react-radio-group";
-import type { ReactElement, Ref } from "react";
+import { type ReactElement, type Ref, useId, useState } from "react";
 import type { ReadRow, UnreadLine } from "../../shared/index.ts";
 import { cardClass, chipOptionClass, sectionLabelClass } from "../classes.ts";
 import { cn } from "../cn.ts";
@@ -148,44 +148,60 @@ export const OptionList = ({
   value,
   onChange,
   mono = false,
-}: OptionListProps): ReactElement => (
-  <RadioGroup.Root
-    aria-label={label}
-    value={value}
-    onValueChange={onChange}
-    className="divide-y divide-slate-100"
-  >
-    {options.map((o) => (
-      <RadioGroup.Item
-        key={o.value}
-        value={o.value}
-        className="group flex min-h-14 w-full items-center gap-3 px-5 py-2.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-slate-900 focus-visible:ring-inset active:bg-slate-50"
+}: OptionListProps): ReactElement => {
+  const [browsing, setBrowsing] = useState(value);
+  const hintId = useId();
+  return (
+    <>
+      <span id={hintId} className="sr-only">
+        Tap an option, or use the arrow keys and press Enter.
+      </span>
+      <RadioGroup.Root
+        aria-label={label}
+        aria-describedby={hintId}
+        value={browsing}
+        onValueChange={setBrowsing}
+        className="divide-y divide-slate-100"
       >
-        <span className="min-w-0 flex-1">
-          <span className="block text-[15px] font-medium text-slate-900">{o.title}</span>
-          {o.lines.map((line) => (
-            <span
-              key={line}
-              className={cn(
-                "block text-[13px] text-slate-500",
-                mono ? "line-clamp-2 font-mono break-all" : "truncate",
+        {options.map((o) => (
+          <RadioGroup.Item
+            key={o.value}
+            value={o.value}
+            onClick={(e) => {
+              if (e.detail > 0) onChange(o.value);
+            }}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") onChange(o.value);
+            }}
+            className="group flex min-h-14 w-full items-center gap-3 px-5 py-2.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-slate-900 focus-visible:ring-inset active:bg-slate-50"
+          >
+            <span className="min-w-0 flex-1">
+              <span className="block text-[15px] font-medium text-slate-900">{o.title}</span>
+              {o.lines.map((line) => (
+                <span
+                  key={line}
+                  className={cn(
+                    "block text-[13px] text-slate-500",
+                    mono ? "line-clamp-2 font-mono break-all" : "truncate",
+                  )}
+                >
+                  {line}
+                </span>
+              ))}
+              {o.note !== null && (
+                <span className="block text-[13px] font-medium text-slate-600">{o.note}</span>
               )}
-            >
-              {line}
             </span>
-          ))}
-          {o.note !== null && (
-            <span className="block text-[13px] font-medium text-slate-600">{o.note}</span>
-          )}
-        </span>
-        <span
-          aria-hidden="true"
-          className="size-5 shrink-0 rounded-full border-[1.5px] border-slate-500 group-data-[state=checked]:border-[6px] group-data-[state=checked]:border-slate-900"
-        />
-      </RadioGroup.Item>
-    ))}
-  </RadioGroup.Root>
-);
+            <span
+              aria-hidden="true"
+              className="size-5 shrink-0 rounded-full border-[1.5px] border-slate-500 group-data-[state=checked]:border-[6px] group-data-[state=checked]:border-slate-900"
+            />
+          </RadioGroup.Item>
+        ))}
+      </RadioGroup.Root>
+    </>
+  );
+};
 
 export type ChipOption = { value: string; label: string };
 

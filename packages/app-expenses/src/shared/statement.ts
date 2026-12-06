@@ -235,7 +235,12 @@ export const suggestMapping = (records: readonly CsvRecord[]): ColumnMapping | n
     (i) =>
       i !== dated.i && !money.includes(i) && detectDateFormats(columnValues(data, i)).length === 0,
   );
-  const description = textual.find((i) => TEXT_HEADER.test(header[i] ?? "")) ?? textual[0];
+  const worded = textual.filter((i) => mostly(columnValues(data, i), (s) => /\p{L}/u.test(s)));
+  const description =
+    worded.find((i) => TEXT_HEADER.test(header[i] ?? "")) ??
+    textual.find((i) => TEXT_HEADER.test(header[i] ?? "")) ??
+    worded[0] ??
+    textual[0];
   if (description === undefined) return null;
 
   return { headerRow, date: dated.i, dateFormat, description: [description], amount, decimal };

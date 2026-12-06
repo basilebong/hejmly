@@ -178,6 +178,7 @@ export const ColumnsStep = ({
       description: "Banks often put account details above it.",
       body: (
         <OptionList
+          key={`header-${mapping.headerRow}`}
           label="Header row"
           mono
           value={mapping.headerRow === null ? NO_HEADER : String(mapping.headerRow)}
@@ -209,6 +210,7 @@ export const ColumnsStep = ({
       ...pickerCopy(role),
       body: (
         <OptionList
+          key={`${role}-${columnFor(mapping, role)}`}
           label={pickerCopy(role).title}
           value={String(columnFor(mapping, role) ?? "")}
           options={columnOptions(role)}

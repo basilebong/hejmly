@@ -211,6 +211,12 @@ export const ExpenseForm = ({
   const [draft, setDraft] = useState<ExpenseDraft>(initial);
   const [errors, setErrors] = useState<ExpenseDraftErrors>({});
   const formRef = useRef<HTMLDivElement>(null);
+  const [failedSubmits, setFailedSubmits] = useState(0);
+  useEffect(() => {
+    if (failedSubmits > 0) {
+      formRef.current?.querySelector<HTMLElement>("[aria-invalid=true]")?.focus();
+    }
+  }, [failedSubmits]);
   const ids = {
     amount: useId(),
     description: useId(),
@@ -246,7 +252,7 @@ export const ExpenseForm = ({
       return;
     }
     setErrors(result.error);
-    formRef.current?.querySelector<HTMLElement>("[aria-invalid=true]")?.focus();
+    setFailedSubmits((n) => n + 1);
   };
 
   return (

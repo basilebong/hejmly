@@ -199,10 +199,21 @@ const fallbackMapping = (records: readonly CsvRecord[]): ColumnMapping => {
   });
 };
 
-export const draftMapping = (records: readonly CsvRecord[]): ColumnMapping =>
-  suggestMapping(records) ?? fallbackMapping(records);
+export const draftMapping = (records: readonly CsvRecord[]): ColumnMapping => {
+  const suggested = suggestMapping(records);
+  if (suggested === null) return fallbackMapping(records);
+  const amount = suggested.amount;
+  return amount.kind === "signed"
+    ? {
+        ...suggested,
+        amount: { ...amount, outgoing: guessOutgoing(records, suggested, amount.column) },
+      }
+    : suggested;
+};
 
-export type MappingProblem = { kind: "no_rows" } | { kind: "no_debits"; credits: number };
+export type MappingProblem =
+  | { kind: "no_rows" }
+  | { kind: "no_debits"; credits: number; signed: boolean };
 
 export const mappingProblemMessage = (problem: MappingProblem): string =>
   match(problem)
@@ -212,8 +223,8 @@ export const mappingProblemMessage = (problem: MappingProblem): string =>
     )
     .with(
       { kind: "no_debits" },
-      ({ credits }) =>
-        `${credits === 1 ? "The only row is" : `All ${credits} rows are`} money coming in. Only payments out can be imported.`,
+      ({ credits, signed }) =>
+        `${credits === 1 ? "The only row is" : `All ${credits} rows are`} money coming in. Only payments out can be imported.${signed ? " If your bank shows payments as positive numbers, change “Money out looks like” below." : ""}`,
     )
     .exhaustive();
 
@@ -270,7 +281,7 @@ export const previewStatement = (
     read.length === 0
       ? { kind: "no_rows" }
       : debits.length === 0
-        ? { kind: "no_debits", credits }
+        ? { kind: "no_debits", credits, signed: mapping.amount.kind === "signed" }
         : null;
   return {
     read: read.length,

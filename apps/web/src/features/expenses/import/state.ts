@@ -76,7 +76,8 @@ const start = (state: ImportState, saved: ColumnMapping | null, digits: number):
     return { ...state, step: state.remembered ? PICKING : { kind: "columns" } };
   }
   const records = state.file.records;
-  if (saved !== null && previewStatement(records, saved, digits).problem === null) {
+  const preview = saved === null ? null : previewStatement(records, saved, digits);
+  if (saved !== null && preview?.problem === null && preview.unread.length === 0) {
     return { ...state, mapping: saved, remembered: true, step: PICKING };
   }
   return { ...state, mapping: draftMapping(records), remembered: false, step: { kind: "columns" } };

@@ -88,6 +88,20 @@ describe("importReducer", () => {
     expect(s.remembered).toBe(false);
   });
 
+  test("a known layout that leaves any line unread goes to step 2, where the lines show", () => {
+    const us = records(
+      "Date,Text,Amount\n01/02/2026,Rent,-1500.00\n01/15/2026,Power,-80.00\n01/31/2026,Water,-40.00\n",
+    );
+    const s = run(
+      reading,
+      { kind: "file_read", token: 1, result: { kind: "ok", value: us } },
+      { kind: "start", saved: { ...SAVED, dateFormat: "DD/MM/YYYY" }, digits: 2 },
+    );
+    expect(s.step.kind).toBe("columns");
+    expect(s.remembered).toBe(false);
+    expect(s.mapping?.dateFormat).toBe("MM/DD/YYYY");
+  });
+
   test("an unknown layout goes to step 2 with a suggested mapping", () => {
     const s = run(reading, read, { kind: "start", saved: null, digits: 2 });
     expect(s.step.kind).toBe("columns");

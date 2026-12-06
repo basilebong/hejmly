@@ -138,12 +138,24 @@ const modalWidth = (records: readonly CsvRecord[]): { width: number; count: numb
 };
 
 export const detectDelimiter = (text: string): CsvDelimiter => {
-  let best: { delimiter: CsvDelimiter; count: number } = { delimiter: ",", count: 0 };
+  type Score = { delimiter: CsvDelimiter; count: number; stray: number; width: number };
+  const beats = (a: Score, b: Score): boolean =>
+    a.count !== b.count
+      ? a.count > b.count
+      : a.stray !== b.stray
+        ? a.stray < b.stray
+        : a.width > b.width;
+  let best: Score = { delimiter: ",", count: 0, stray: 0, width: 0 };
   for (const delimiter of CSV_DELIMITERS) {
     const sample = tokenize(text, delimiter, { maxRows: SAMPLE_RECORDS, enforce: false });
     if (sample.kind === "err") continue;
-    const { count } = modalWidth(sample.value);
-    if (count > best.count) best = { delimiter, count };
+    const { count, width } = modalWidth(sample.value);
+    const stray = sample.value.reduce(
+      (n, r) => n + r.cells.filter((c) => c.includes('"')).length,
+      0,
+    );
+    const score = { delimiter, count, stray, width };
+    if (beats(score, best)) best = score;
   }
   return best.delimiter;
 };

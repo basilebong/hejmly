@@ -230,6 +230,13 @@ describe("suggestMapping", () => {
     expect(applyMapping(rows, mapping, 2).map((r) => r.line)).toEqual([1, 2, 3]);
   });
 
+  test("the description is a column with words, not a column of markers", () => {
+    const rows = records(
+      '"01/02/2026","-1500.00","*","","RENT ACME"\n"01/15/2026","-80.00","*","","CITY POWER"',
+    );
+    expect(suggestMapping(rows)?.description).toEqual([4]);
+  });
+
   test("a dotted number inside a description does not decide the decimal separator", () => {
     const rows = records(
       "Datum;Text;Betrag\n01.11.2026;Einkauf vom 30.10;-12,50\n02.11.2026;Migros;-7,20",

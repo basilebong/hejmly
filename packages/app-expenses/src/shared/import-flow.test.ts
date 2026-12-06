@@ -193,6 +193,13 @@ describe("draftMapping", () => {
     });
   });
 
+  test("a card statement where purchases are positive reads them as money out", () => {
+    const m = draftMapping(
+      records("Date,Description,Amount\n2026-12-01,Coop,12.40\n2026-12-02,Migros,5.00\n"),
+    );
+    expect(m.amount).toEqual({ kind: "signed", column: 2, outgoing: "positive" });
+  });
+
   test("falls back to the first columns so the user can fix them", () => {
     const m = draftMapping(records("A,B,C\nx,y,z\n"));
     expect(m).toEqual({
@@ -258,7 +265,7 @@ describe("previewStatement", () => {
       { ...SIGNED_MAPPING, amount: { kind: "signed", column: 2, outgoing: "positive" } },
       2,
     );
-    expect(p.problem).toEqual({ kind: "no_debits", credits: 2 });
+    expect(p.problem).toEqual({ kind: "no_debits", credits: 2, signed: true });
   });
 });
 
@@ -292,11 +299,14 @@ describe("mappingProblemMessage", () => {
     expect(mappingProblemMessage({ kind: "no_rows" })).toBe(
       "No rows could be read with these columns. Check the header row and the date column.",
     );
-    expect(mappingProblemMessage({ kind: "no_debits", credits: 34 })).toBe(
+    expect(mappingProblemMessage({ kind: "no_debits", credits: 34, signed: false })).toBe(
       "All 34 rows are money coming in. Only payments out can be imported.",
     );
-    expect(mappingProblemMessage({ kind: "no_debits", credits: 1 })).toBe(
+    expect(mappingProblemMessage({ kind: "no_debits", credits: 1, signed: false })).toBe(
       "The only row is money coming in. Only payments out can be imported.",
+    );
+    expect(mappingProblemMessage({ kind: "no_debits", credits: 2, signed: true })).toBe(
+      "All 2 rows are money coming in. Only payments out can be imported. If your bank shows payments as positive numbers, change “Money out looks like” below.",
     );
   });
 });

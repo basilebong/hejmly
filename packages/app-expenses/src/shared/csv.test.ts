@@ -114,6 +114,10 @@ describe("decodeCsv", () => {
 });
 
 describe("detectDelimiter", () => {
+  test("on a tie, the delimiter that gives more columns wins", () => {
+    expect(detectDelimiter("02.01.2026;Coffee;-3,50\n03.01.2026;Tea;-2,10")).toBe(";");
+  });
+
   test("picks the delimiter that gives a consistent table", () => {
     expect(
       detectDelimiter("Date;Text;Amount\n01.11.2026;Coop;-12,50\n02.11.2026;Migros;-3,20"),
