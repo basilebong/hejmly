@@ -10,7 +10,7 @@ import {
   type ExpensesError,
   expensesErrorStatus,
   ImportInputSchema,
-  MonthSchema,
+  InputMonthSchema,
   PartnerIdSchema,
   SalaryInputSchema,
   TransferIdSchema,
@@ -73,12 +73,16 @@ export const createExpensesRoutes = ({ service, audit }: ExpensesDeps) => {
   };
 
   return new Hono<Env>()
+    .use("*", async (c, next) => {
+      await next();
+      c.header("Cache-Control", "no-store");
+    })
     .get("/overview", async (c) => {
       const result = await service.overview(viewerOf(c));
       return result.kind === "err" ? fail(c, result.error) : c.json(result.value);
     })
     .get("/months/:month", async (c) => {
-      const month = parseParam(MonthSchema, c.req.param("month"));
+      const month = parseParam(InputMonthSchema, c.req.param("month"));
       if (month === null) return c.json(invalidInput("Invalid month"), 400);
       const result = await service.month(viewerOf(c), month);
       return result.kind === "err" ? fail(c, result.error) : c.json(result.value);
@@ -131,7 +135,7 @@ export const createExpensesRoutes = ({ service, audit }: ExpensesDeps) => {
       return result.kind === "err" ? fail(c, result.error) : c.json({ fingerprints: result.value });
     })
     .put("/salaries/:month", small, async (c) => {
-      const month = parseParam(MonthSchema, c.req.param("month"));
+      const month = parseParam(InputMonthSchema, c.req.param("month"));
       if (month === null) return c.json(invalidInput("Invalid month"), 400);
       const parsed = await parseBody(c.req.raw, SalaryInputSchema);
       if (!parsed.ok) return c.json(invalidInput(), 400);

@@ -1,6 +1,6 @@
 import { UserIdSchema } from "@hejmly/core/shared";
 import * as v from "valibot";
-import { DaySchema } from "./calendar.ts";
+import { DaySchema, MonthSchema } from "./calendar.ts";
 import { FingerprintSchema } from "./fingerprint.ts";
 import { ID_MAX_LENGTH } from "./ids.ts";
 import { SPLITS } from "./ledger.ts";
@@ -21,6 +21,14 @@ export const DescriptionSchema = v.pipe(
 export const InputDaySchema = v.pipe(
   DaySchema,
   v.check((day) => day >= "2000-01-01" && day <= "2099-12-31", "Pick a date between 2000 and 2099"),
+);
+
+export const InputMonthSchema = v.pipe(
+  MonthSchema,
+  v.check(
+    (month) => month >= "2000-01" && month <= "2099-12",
+    "Pick a month between 2000 and 2099",
+  ),
 );
 
 export const SplitSchema = v.picklist(SPLITS);

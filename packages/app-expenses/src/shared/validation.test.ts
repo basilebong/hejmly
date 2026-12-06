@@ -5,6 +5,7 @@ import {
   CreateTransferInputSchema,
   DescriptionSchema,
   ImportInputSchema,
+  InputMonthSchema,
   MAX_IMPORT_ROWS,
   SalaryInputSchema,
   UpdateExpenseInputSchema,
@@ -100,5 +101,16 @@ describe("CreateTransferInputSchema", () => {
     const t = { date: "2026-11-30", from: "u_a", to: "u_b", amount: 100 };
     expect(v.is(CreateTransferInputSchema, t)).toBe(true);
     expect(v.is(CreateTransferInputSchema, { ...t, to: "u_a" })).toBe(false);
+  });
+});
+
+describe("InputMonthSchema", () => {
+  test("accepts the same years as an expense date", () => {
+    expect(v.is(InputMonthSchema, "2000-01")).toBe(true);
+    expect(v.is(InputMonthSchema, "2099-12")).toBe(true);
+    expect(v.is(InputMonthSchema, "1999-12")).toBe(false);
+    expect(v.is(InputMonthSchema, "0050-03")).toBe(false);
+    expect(v.is(InputMonthSchema, "2100-01")).toBe(false);
+    expect(v.is(InputMonthSchema, "2026-13")).toBe(false);
   });
 });

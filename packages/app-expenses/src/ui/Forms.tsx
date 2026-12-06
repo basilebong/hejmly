@@ -502,6 +502,7 @@ export type SettleUpFormProps = {
   household: Household;
   today: Day;
   onCopy: (plain: string) => void;
+  checking: boolean;
   onRecord: (date: Day) => void;
   onClose: () => void;
 };
@@ -520,6 +521,7 @@ export const SettleUpForm = ({
   state,
   household,
   today,
+  checking,
   onCopy,
   onRecord,
   onClose,
@@ -551,6 +553,7 @@ export const SettleUpForm = ({
         <FormShell
           onSubmit={(e) => {
             e.preventDefault();
+            if (checking) return;
             const day = tryParseDay(date);
             if (day === null || day > today) {
               setError("Pick a date up to today.");
@@ -561,8 +564,12 @@ export const SettleUpForm = ({
           }}
           footer={
             <>
-              <button type="submit" className={primaryButtonClass}>
-                Record settle-up
+              <button
+                type="submit"
+                disabled={checking}
+                className={cn(primaryButtonClass, "disabled:opacity-60")}
+              >
+                {checking ? "Checking the balance…" : "Record settle-up"}
               </button>
               <button type="button" onClick={onClose} className={ghostButtonClass}>
                 Cancel

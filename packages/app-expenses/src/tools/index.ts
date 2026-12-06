@@ -16,7 +16,7 @@ import {
   type Household,
   ID_MAX_LENGTH,
   InputDaySchema,
-  MonthSchema,
+  InputMonthSchema,
   type MonthSummary,
   minorDigits,
   parseExpenseId,
@@ -47,7 +47,10 @@ const dayInput = z
   .describe("Calendar day as YYYY-MM-DD.");
 const monthInput = z
   .string()
-  .refine((raw) => v.is(MonthSchema, raw), "Use a month as YYYY-MM")
+  .refine(
+    (raw) => v.is(InputMonthSchema, raw),
+    "Use a month between 2000-01 and 2099-12 as YYYY-MM",
+  )
   .describe("Month as YYYY-MM.");
 const amountInput = z
   .string()
@@ -173,6 +176,7 @@ export const registerExpensesTools = (server: McpServer, deps: ExpensesToolDeps)
     "expenses__get_overview",
     {
       title: "Expenses overview",
+      annotations: { readOnlyHint: true, destructiveHint: false },
       description:
         "Who owes whom overall, the partners and their ids, each month's totals and salary split as percentages, months waiting for salaries, and settle-up transfers.",
       inputSchema: {},
@@ -214,6 +218,7 @@ export const registerExpensesTools = (server: McpServer, deps: ExpensesToolDeps)
     "expenses__get_month",
     {
       title: "Expenses for a month",
+      annotations: { readOnlyHint: true, destructiveHint: false },
       description: `List one month's shared expenses, its totals, salary split as percentages and who owes whom for that month. ${UNTRUSTED}`,
       inputSchema: { month: monthInput },
     },
@@ -248,8 +253,8 @@ export const registerExpensesTools = (server: McpServer, deps: ExpensesToolDeps)
     "expenses__add_expense",
     {
       title: "Add shared expense",
-      description:
-        'Record a shared expense one partner paid. Use split "equal" for one-off big purchases shared 50/50 and "income" for monthly costs shared by salary.',
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
+      description: `Record a shared expense one partner paid. Use split "equal" for one-off big purchases shared 50/50 and "income" for monthly costs shared by salary. ${UNTRUSTED}`,
       inputSchema: {
         date: dayInput,
         description: descriptionInput,
@@ -286,7 +291,8 @@ export const registerExpensesTools = (server: McpServer, deps: ExpensesToolDeps)
     "expenses__update_expense",
     {
       title: "Update shared expense",
-      description: "Change an expense's date, description, amount, payer or split.",
+      annotations: { readOnlyHint: false, destructiveHint: true },
+      description: `Change an expense's date, description, amount, payer or split. ${UNTRUSTED}`,
       inputSchema: {
         expenseId: idInput,
         date: dayInput.optional(),
@@ -330,6 +336,7 @@ export const registerExpensesTools = (server: McpServer, deps: ExpensesToolDeps)
     "expenses__remove_expense",
     {
       title: "Remove shared expense",
+      annotations: { readOnlyHint: false, destructiveHint: true },
       description: "Permanently delete a shared expense.",
       inputSchema: { expenseId: idInput },
     },
@@ -348,6 +355,7 @@ export const registerExpensesTools = (server: McpServer, deps: ExpensesToolDeps)
     "expenses__set_my_salary",
     {
       title: "Set my salary for a month",
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true },
       description:
         "Set YOUR OWN net salary for a month; by-salary expenses that month are split in proportion to both partners' salaries. It cannot set the other partner's salary, and no tool reads salary amounts back.",
       inputSchema: { month: monthInput, amount: amountInput },
@@ -373,8 +381,9 @@ export const registerExpensesTools = (server: McpServer, deps: ExpensesToolDeps)
     "expenses__record_transfer",
     {
       title: "Record settle-up transfer",
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
       description:
-        "Record money one partner sent the other to settle up. It reduces what the sender owes.",
+        "Record money one partner sent the other to settle up. It reduces what the sender owes. By-salary costs in months waiting for a salary are not in the balance yet: check expenses__get_overview first and tell the user which months are still waiting.",
       inputSchema: { date: dayInput, from: partnerInput, to: partnerInput, amount: amountInput },
     },
     async ({ amount, ...rest }) => {
@@ -405,6 +414,7 @@ export const registerExpensesTools = (server: McpServer, deps: ExpensesToolDeps)
     "expenses__remove_transfer",
     {
       title: "Remove settle-up transfer",
+      annotations: { readOnlyHint: false, destructiveHint: true },
       description: "Delete a settle-up transfer recorded by mistake.",
       inputSchema: { transferId: idInput },
     },

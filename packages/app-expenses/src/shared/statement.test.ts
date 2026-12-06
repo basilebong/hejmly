@@ -205,6 +205,21 @@ describe("suggestMapping", () => {
     });
   });
 
+  test("a dotted number inside a description does not decide the decimal separator", () => {
+    const rows = records(
+      "Datum;Text;Betrag\n01.11.2026;Einkauf vom 30.10;-12,50\n02.11.2026;Migros;-7,20",
+      ";",
+    );
+    expect(suggestMapping(rows)).toEqual({
+      headerRow: 0,
+      date: 0,
+      dateFormat: "DD.MM.YYYY",
+      description: [1],
+      amount: { kind: "signed", column: 2, outgoing: "negative" },
+      decimal: ",",
+    });
+  });
+
   test("signed single amount column", () => {
     const rows = records("Date,Description,Amount,Balance\n2026-11-01,Coop,-12.50,100.00");
     expect(suggestMapping(rows)).toEqual({

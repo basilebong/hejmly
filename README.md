@@ -230,9 +230,10 @@ Todo tools: `todo__list_projects`, `todo__add_project`, `todo__update_project`,
 
 Expenses tools: `expenses__get_overview`, `expenses__get_month`, `expenses__add_expense`,
 `expenses__update_expense`, `expenses__remove_expense`, `expenses__set_my_salary`,
-`expenses__record_transfer`, `expenses__remove_transfer`. Salaries are only ever shown to
-Claude as percentages, Claude can only set the caller's own salary, and there is no import
-tool: statements are imported in the app, on your device.
+`expenses__record_transfer`, `expenses__remove_transfer`. Claude sees each month's salary
+split as percentages, never the amounts, and can only set the caller's own salary. A
+percentage plus your own salary still reveals your partner's, so treat the split as
+sensitive. There is no import tool: statements are imported in the app, on your device.
 
 ### Test locally with the MCP Inspector
 

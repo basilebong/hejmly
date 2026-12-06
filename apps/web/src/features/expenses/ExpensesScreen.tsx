@@ -179,7 +179,10 @@ export const ExpensesScreen = (): ReactElement => {
         settleWaiting={settle.waiting.length > 0}
         settleDescribedBy={nudge.kind === "none" ? null : nudgeId}
         importAction={<ImportLink label={empty ? "Import statement" : "Import"} />}
-        onSettleUp={() => openFrom({ kind: "settle" })}
+        onSettleUp={() => {
+          void overview.refetch();
+          openFrom({ kind: "settle" });
+        }}
         onAdd={() => openFrom({ kind: "expense", target: { kind: "add", date: today } })}
       />
 
@@ -202,6 +205,7 @@ export const ExpensesScreen = (): ReactElement => {
         overview={data}
         today={today}
         open={open.kind === "settle"}
+        checking={overview.isFetching}
         onClose={close}
         onClosed={restoreFocus}
       />

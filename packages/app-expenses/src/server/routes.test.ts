@@ -204,6 +204,22 @@ describe("auth", () => {
   });
 });
 
+describe("caching", () => {
+  test("salaries and bank lines are never kept in a browser or proxy cache", async () => {
+    await withExpenses(async ({ app, basile }) => {
+      for (const path of [
+        "/overview",
+        "/months/2026-11",
+        "/months/bad",
+        "/imports/fingerprints?paidBy=x",
+      ]) {
+        const res = await send(app, path, { cookie: basile.cookie });
+        expect(res.headers.get("cache-control")).toBe("no-store");
+      }
+    });
+  });
+});
+
 describe("items", () => {
   test("create → 201, shows in the month and the overview, and is audited", async () => {
     await withExpenses(async ({ app, db, basile, anna }) => {
@@ -401,6 +417,19 @@ describe("imports", () => {
 });
 
 describe("salaries", () => {
+  test("a month outside 2000–2099 is refused", async () => {
+    await withExpenses(async ({ app, basile }) => {
+      for (const path of ["/salaries/0050-03", "/months/0050-03"]) {
+        const res = await send(app, path, {
+          method: path.startsWith("/salaries") ? "PUT" : "GET",
+          cookie: basile.cookie,
+          ...(path.startsWith("/salaries") ? { body: { amount: 1 } } : {}),
+        });
+        expect(res.status).toBe(400);
+      }
+    });
+  });
+
   test("sets the caller's own salary; the body cannot name anyone else", async () => {
     await withExpenses(async ({ app, basile, anna }) => {
       const res = await send(app, "/salaries/2026-11", {

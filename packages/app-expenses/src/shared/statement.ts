@@ -193,7 +193,11 @@ export const suggestMapping = (records: readonly CsvRecord[]): ColumnMapping | n
   if (dated === undefined || dateFormat === undefined) return null;
 
   const decimal = detectDecimal(
-    indexes.filter((i) => i !== dated.i).flatMap((i) => columnValues(data, i)),
+    indexes
+      .filter((i) => i !== dated.i)
+      .map((i) => columnValues(data, i))
+      .filter((values) => isMoneyColumn(values, ".") || isMoneyColumn(values, ","))
+      .flat(),
   );
   const money = indexes.filter(
     (i) =>

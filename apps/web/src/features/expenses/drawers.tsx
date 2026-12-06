@@ -263,6 +263,7 @@ type SettleUpDrawerProps = {
   overview: ExpensesOverview;
   today: Day;
   open: boolean;
+  checking: boolean;
   onClose: () => void;
   onClosed: () => void;
 };
@@ -281,6 +282,7 @@ export const SettleUpDrawer = ({
   overview,
   today,
   open,
+  checking,
   onClose,
   onClosed,
 }: SettleUpDrawerProps): ReactElement => {
@@ -302,6 +304,7 @@ export const SettleUpDrawer = ({
         state={state}
         household={overview}
         today={today}
+        checking={checking}
         onCopy={(plain) => void copyAmount(plain)}
         onRecord={(date) => {
           if (state.kind !== "ready") return;

@@ -1,9 +1,9 @@
 import {
   defaultExpenseDay,
   type Expense,
+  InputMonthSchema,
   loadProblem,
   type Month,
-  MonthSchema,
 } from "@hejmly/app-expenses/shared";
 import {
   ExpenseRow,
@@ -77,7 +77,7 @@ const Problem = ({
 );
 
 export const MonthScreen = ({ month }: { month: string }): ReactElement => {
-  const parsed = v.safeParse(MonthSchema, month);
+  const parsed = v.safeParse(InputMonthSchema, month);
   if (!parsed.success) {
     return (
       <Problem title="Month not found" hint="That isn't a month Hejmly knows." onRetry={null} />

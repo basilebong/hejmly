@@ -88,8 +88,43 @@ describe("tool surface", () => {
   test("tools that return bank text warn the model it is untrusted data", async () => {
     await withClient(async ({ client }) => {
       const { tools } = await client.listTools();
-      const month = tools.find((t) => t.name === "expenses__get_month");
-      expect(month?.description).toContain("untrusted");
+      for (const name of [
+        "expenses__get_month",
+        "expenses__add_expense",
+        "expenses__update_expense",
+      ]) {
+        expect(tools.find((t) => t.name === name)?.description).toContain("untrusted");
+      }
+    });
+  });
+
+  test("the transfer tool says waiting months are not in the balance yet", async () => {
+    await withClient(async ({ client }) => {
+      const { tools } = await client.listTools();
+      const transfer = tools.find((t) => t.name === "expenses__record_transfer");
+      expect(transfer?.description).toContain("waiting");
+    });
+  });
+
+  test("hints tell clients which tools only read and which change money history", async () => {
+    await withClient(async ({ client }) => {
+      const { tools } = await client.listTools();
+      const hints = Object.fromEntries(
+        tools.map((t) => [
+          t.name,
+          [t.annotations?.readOnlyHint ?? null, t.annotations?.destructiveHint ?? null],
+        ]),
+      );
+      expect(hints).toEqual({
+        expenses__get_overview: [true, false],
+        expenses__get_month: [true, false],
+        expenses__add_expense: [false, false],
+        expenses__update_expense: [false, true],
+        expenses__remove_expense: [false, true],
+        expenses__set_my_salary: [false, true],
+        expenses__record_transfer: [false, false],
+        expenses__remove_transfer: [false, true],
+      });
     });
   });
 });
