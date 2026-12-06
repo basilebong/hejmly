@@ -1,8 +1,11 @@
 import { describe, expect, test } from "bun:test";
 import {
+  dataRecords,
   decodeCsv,
   detectDelimiter,
   detectHeaderRow,
+  headerCells,
+  isLabelRow,
   MAX_CSV_BYTES,
   MAX_CSV_CELL,
   MAX_CSV_COLUMNS,
@@ -142,5 +145,36 @@ describe("detectHeaderRow", () => {
   test("the first row when the file starts with its header", () => {
     const r = parseCsv("Date,Text,Amount\n2026-11-01,Coop,-12.50", ",");
     if (r.kind === "ok") expect(detectHeaderRow(r.value)).toBe(0);
+  });
+
+  test("no header line when every row is a transaction", () => {
+    const r = parseCsv(
+      "2026-11-01,Rent Acme,-1800.00\n2026-11-02,Coop,-12.50\n2026-11-03,Migros,-7.20",
+      ",",
+    );
+    if (r.kind === "err") throw new Error(r.error.kind);
+    expect(detectHeaderRow(r.value)).toBeNull();
+    expect(dataRecords(r.value, null).map((x) => x.cells[1])).toEqual([
+      "Rent Acme",
+      "Coop",
+      "Migros",
+    ]);
+    expect(headerCells(r.value, null)).toEqual([]);
+  });
+
+  test("a row whose cells all carry letters is still a transaction if one holds an account number", () => {
+    const r = parseCsv("IBAN,CH93 0076 2011 6238 5295 7,EUR\nRent,Acme,-1800.00", ",");
+    if (r.kind === "err") throw new Error(r.error.kind);
+    expect(detectHeaderRow(r.value)).toBeNull();
+  });
+});
+
+describe("isLabelRow", () => {
+  test("column names are labels; dates, amounts and account numbers are not", () => {
+    expect(isLabelRow(["Date", "Text", "Betrag (CHF)", ""])).toBe(true);
+    expect(isLabelRow(["Einkauf vom 30.10", "Total"])).toBe(true);
+    expect(isLabelRow(["01.11.2026", "Coop"])).toBe(false);
+    expect(isLabelRow(["IBAN", "CH93 0076 2011 6238 5295 7"])).toBe(false);
+    expect(isLabelRow(["", ""])).toBe(false);
   });
 });

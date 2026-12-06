@@ -94,6 +94,15 @@ describe("saved column layouts", () => {
     expect(findSavedLayout(storage, odd)).toEqual({ ...MAPPING, headerRow: 1 });
   });
 
+  test("never stores a transaction or account line as a layout key", () => {
+    const storage = new MemoryStorage();
+    const headless = records("05.12.2026;Rent Acme;-1800.00\n06.12.2026;Coop;-12.40\n");
+    saveLayout(storage, headless, { ...MAPPING, headerRow: null });
+    saveLayout(storage, headless, { ...MAPPING, headerRow: 0 });
+    saveLayout(storage, WITH_METADATA, { ...MAPPING, headerRow: 0 });
+    expect(storage.getItem(LAYOUTS_KEY)).toBeNull();
+  });
+
   test("no match for an unknown layout", () => {
     const storage = new MemoryStorage();
     saveLayout(storage, WITH_METADATA, MAPPING);

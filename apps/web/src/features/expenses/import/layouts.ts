@@ -5,6 +5,7 @@ import {
   detectHeaderRow,
   HEADER_CHOICES,
   headerSignature,
+  isLabelRow,
 } from "@hejmly/app-expenses/shared";
 import * as v from "valibot";
 
@@ -44,9 +45,9 @@ export const readSavedLayouts = (storage: LayoutStorage): Map<string, ColumnMapp
   return layouts;
 };
 
-const signatureAt = (records: readonly CsvRecord[], index: number): string | null => {
-  const cells = records[index]?.cells;
-  return cells === undefined ? null : headerSignature(cells);
+const signatureAt = (records: readonly CsvRecord[], index: number | null): string | null => {
+  const cells = index === null ? undefined : records[index]?.cells;
+  return cells === undefined || !isLabelRow(cells) ? null : headerSignature(cells);
 };
 
 export const findSavedLayout = (
@@ -57,7 +58,7 @@ export const findSavedLayout = (
   if (layouts.size === 0) return null;
   const detected = detectHeaderRow(records);
   const order = [
-    detected,
+    ...(detected === null ? [] : [detected]),
     ...records
       .slice(0, HEADER_CHOICES)
       .map((_, i) => i)

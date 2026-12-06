@@ -4,9 +4,11 @@ import { type Day, type Month, monthOf } from "./calendar.ts";
 import {
   type CsvError,
   type CsvRecord,
+  dataRecords,
   decodeCsv,
   detectDelimiter,
   detectHeaderRow,
+  headerCells,
   MAX_CSV_BYTES,
   MAX_CSV_COLUMNS,
   MAX_CSV_ROWS,
@@ -121,9 +123,6 @@ export const fileProblemMessage = (problem: FileProblem): string =>
     )
     .exhaustive();
 
-const dataOf = (records: readonly CsvRecord[], headerRow: number): readonly CsvRecord[] =>
-  records.slice(headerRow + 1);
-
 const valuesOf = (records: readonly CsvRecord[], column: number): string[] =>
   records.map((r) => r.cells[column] ?? "");
 
@@ -142,7 +141,7 @@ const redetectDateFormat = (
   records: readonly CsvRecord[],
   mapping: ColumnMapping,
 ): ColumnMapping => {
-  const formats = dateFormatsOf(valuesOf(dataOf(records, mapping.headerRow), mapping.date));
+  const formats = dateFormatsOf(valuesOf(dataRecords(records, mapping.headerRow), mapping.date));
   const [first] = formats;
   if (first === undefined || formats.includes(mapping.dateFormat)) return mapping;
   return { ...mapping, dateFormat: first };
@@ -165,7 +164,7 @@ const bestColumn = (
 
 const fallbackMapping = (records: readonly CsvRecord[]): ColumnMapping => {
   const headerRow = detectHeaderRow(records);
-  const data = dataOf(records, headerRow);
+  const data = dataRecords(records, headerRow);
   const columns = columnChoices(records, headerRow).map((c) => c.column);
   const dateScore = (column: number): number => {
     const values = valuesOf(data, column);
@@ -314,9 +313,12 @@ const samplesOf = (records: readonly CsvRecord[], column: number): string[] => {
   return out;
 };
 
-export const columnChoices = (records: readonly CsvRecord[], headerRow: number): ColumnChoice[] => {
-  const header = records[headerRow]?.cells ?? [];
-  const data = dataOf(records, headerRow);
+export const columnChoices = (
+  records: readonly CsvRecord[],
+  headerRow: number | null,
+): ColumnChoice[] => {
+  const header = headerCells(records, headerRow);
+  const data = dataRecords(records, headerRow);
   const width = Math.max(header.length, ...data.map((r) => r.cells.length));
   return Array.from({ length: Math.min(width, MAX_CSV_COLUMNS) }, (_, column) => {
     const name = truncate(cleanText(header[column] ?? ""), SAMPLE_MAX);
@@ -381,7 +383,7 @@ const guessOutgoing = (
   mapping: ColumnMapping,
   column: number,
 ): "negative" | "positive" =>
-  valuesOf(dataOf(records, mapping.headerRow), column).some((s) =>
+  valuesOf(dataRecords(records, mapping.headerRow), column).some((s) =>
     isNegativeAmount(s, mapping.decimal),
   )
     ? "negative"
@@ -461,7 +463,7 @@ export const setAmountMode = (
       },
     };
   }
-  const data = dataOf(records, mapping.headerRow);
+  const data = dataRecords(records, mapping.headerRow);
   const used = new Set([mapping.date, ...mapping.description, amount.column]);
   const free = columnChoices(records, mapping.headerRow)
     .map((c) => c.column)
@@ -473,7 +475,7 @@ export const setAmountMode = (
 export const setHeaderRow = (
   records: readonly CsvRecord[],
   mapping: ColumnMapping,
-  headerRow: number,
+  headerRow: number | null,
 ): ColumnMapping => redetectDateFormat(records, { ...mapping, headerRow });
 
 export type DateOrderQuestion = {
@@ -487,7 +489,7 @@ export const dateOrderQuestion = (
   records: readonly CsvRecord[],
   mapping: ColumnMapping,
 ): DateOrderQuestion | null => {
-  const values = valuesOf(dataOf(records, mapping.headerRow), mapping.date);
+  const values = valuesOf(dataRecords(records, mapping.headerRow), mapping.date);
   const formats = dateFormatsOf(values);
   if (formats.length < 2) return null;
   for (const raw of values) {
@@ -513,7 +515,7 @@ const amountColumns = (mapping: ColumnMapping): number[] =>
     : [mapping.amount.debit, mapping.amount.credit];
 
 const amountValues = (records: readonly CsvRecord[], mapping: ColumnMapping): string[] => {
-  const data = dataOf(records, mapping.headerRow);
+  const data = dataRecords(records, mapping.headerRow);
   return amountColumns(mapping)
     .flatMap((c) => valuesOf(data, c))
     .map((s) => cleanText(s))

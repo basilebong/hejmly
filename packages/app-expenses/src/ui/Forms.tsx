@@ -502,10 +502,19 @@ export type SettleUpFormProps = {
   household: Household;
   today: Day;
   onCopy: (plain: string) => void;
-  checking: boolean;
+  balance: BalanceFreshness;
   onRecord: (date: Day) => void;
   onClose: () => void;
 };
+
+export type BalanceFreshness = "fresh" | "checking" | "unchecked";
+
+const recordLabel = (balance: BalanceFreshness): string =>
+  match(balance)
+    .with("fresh", () => "Record settle-up")
+    .with("checking", () => "Checking the balance…")
+    .with("unchecked", () => "Couldn't check the balance")
+    .exhaustive();
 
 const waitingNote = (waiting: readonly Month[]): string | null =>
   waiting.length === 0
@@ -521,7 +530,7 @@ export const SettleUpForm = ({
   state,
   household,
   today,
-  checking,
+  balance,
   onCopy,
   onRecord,
   onClose,
@@ -553,7 +562,7 @@ export const SettleUpForm = ({
         <FormShell
           onSubmit={(e) => {
             e.preventDefault();
-            if (checking) return;
+            if (balance !== "fresh") return;
             const day = tryParseDay(date);
             if (day === null || day > today) {
               setError("Pick a date up to today.");
@@ -566,10 +575,10 @@ export const SettleUpForm = ({
             <>
               <button
                 type="submit"
-                disabled={checking}
+                disabled={balance !== "fresh"}
                 className={cn(primaryButtonClass, "disabled:opacity-60")}
               >
-                {checking ? "Checking the balance…" : "Record settle-up"}
+                {recordLabel(balance)}
               </button>
               <button type="button" onClick={onClose} className={ghostButtonClass}>
                 Cancel

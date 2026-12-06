@@ -121,6 +121,14 @@ describe("applyMapping", () => {
     ]);
   });
 
+  test("a date the app can't store is unreadable here, not a failed import later", () => {
+    const rows = records("d,t,a\n1999-12-31,Old,-1.00\n2100-01-01,Future,-1.00");
+    expect(applyMapping(rows, { ...SIGNED_MAPPING, headerRow: 0 }, 2)).toEqual([
+      { kind: "invalid", line: 2, problem: "date" },
+      { kind: "invalid", line: 3, problem: "date" },
+    ]);
+  });
+
   test("banks that show money out as positive", () => {
     const rows = records("d,t,a\n2026-11-01,Coop,12.50\n2026-11-02,Refund,-3.00");
     const out = applyMapping(
@@ -203,6 +211,23 @@ describe("suggestMapping", () => {
       amount: { kind: "split", debit: 3, credit: 4 },
       decimal: ",",
     });
+  });
+
+  test("a file without a header line keeps its first transaction", () => {
+    const rows = records(
+      "2026-11-01,Rent Acme,-1800.00\n2026-11-02,Coop,-12.50\n2026-11-03,Migros,-7.20",
+    );
+    const mapping = suggestMapping(rows);
+    expect(mapping).toEqual({
+      headerRow: null,
+      date: 0,
+      dateFormat: "YYYY-MM-DD",
+      description: [1],
+      amount: { kind: "signed", column: 2, outgoing: "negative" },
+      decimal: ".",
+    });
+    if (mapping === null) return;
+    expect(applyMapping(rows, mapping, 2).map((r) => r.line)).toEqual([1, 2, 3]);
   });
 
   test("a dotted number inside a description does not decide the decimal separator", () => {

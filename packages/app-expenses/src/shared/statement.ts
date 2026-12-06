@@ -1,8 +1,16 @@
 import * as v from "valibot";
 import { type Day, dayFromParts } from "./calendar.ts";
-import { type CsvRecord, detectHeaderRow, MAX_CSV_COLUMNS, MAX_CSV_ROWS } from "./csv.ts";
+import {
+  type CsvRecord,
+  dataRecords,
+  detectHeaderRow,
+  headerCells,
+  MAX_CSV_COLUMNS,
+  MAX_CSV_ROWS,
+} from "./csv.ts";
 import { parseMoneyInput } from "./money.ts";
 import { cleanText, DESCRIPTION_MAX, truncate } from "./text.ts";
+import { InputDaySchema } from "./validation.ts";
 
 export const DATE_FORMATS = [
   "YYYY-MM-DD",
@@ -72,7 +80,7 @@ export const AmountColumnsSchema = v.variant("kind", [
 export type AmountColumns = v.InferOutput<typeof AmountColumnsSchema>;
 
 export const ColumnMappingSchema = v.object({
-  headerRow: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(MAX_CSV_ROWS)),
+  headerRow: v.nullable(v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(MAX_CSV_ROWS))),
   date: ColumnSchema,
   dateFormat: v.picklist(DATE_FORMATS),
   description: v.pipe(v.array(ColumnSchema), v.minLength(1), v.maxLength(3)),
@@ -141,11 +149,13 @@ export const applyMapping = (
   digits: number,
 ): StatementRow[] => {
   const widest = Math.max(...usedColumns(mapping));
-  return records.slice(mapping.headerRow + 1).map((record): StatementRow => {
+  return dataRecords(records, mapping.headerRow).map((record): StatementRow => {
     const { line, cells } = record;
     if (cells.length <= widest) return { kind: "invalid", line, problem: "columns" };
     const date = parseBankDate(cells[mapping.date] ?? "", mapping.dateFormat);
-    if (date === null) return { kind: "invalid", line, problem: "date" };
+    if (date === null || !v.is(InputDaySchema, date)) {
+      return { kind: "invalid", line, problem: "date" };
+    }
     const flow = flowOf(cells, mapping, digits);
     if (flow.kind === "bad") return { kind: "invalid", line, problem: "amount" };
     if (flow.kind === "zero") return { kind: "invalid", line, problem: "zero_amount" };
@@ -182,9 +192,10 @@ const likelyDateFormats = (values: readonly string[]): DateFormat[] =>
 
 export const suggestMapping = (records: readonly CsvRecord[]): ColumnMapping | null => {
   const headerRow = detectHeaderRow(records);
-  const header = (records[headerRow]?.cells ?? []).map((c) => cleanText(c));
-  const data = records.slice(headerRow + 1);
-  const indexes = header.map((_, i) => i);
+  const header = headerCells(records, headerRow).map((c) => cleanText(c));
+  const data = dataRecords(records, headerRow);
+  const width = data.reduce((w, r) => Math.max(w, r.cells.length), header.length);
+  const indexes = Array.from({ length: Math.min(width, MAX_CSV_COLUMNS) }, (_, i) => i);
 
   const dated = indexes
     .map((i) => ({ i, formats: likelyDateFormats(columnValues(data, i)) }))

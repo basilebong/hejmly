@@ -148,16 +148,26 @@ export const detectDelimiter = (text: string): CsvDelimiter => {
   return best.delimiter;
 };
 
-const looksLikeLabel = (cell: string): boolean => {
+const isLabel = (cell: string): boolean => {
   const trimmed = cell.trim();
-  return trimmed.length === 0 || /\p{L}/u.test(trimmed);
+  return trimmed.length === 0 || (/\p{L}/u.test(trimmed) && !/\d{3}/.test(trimmed));
 };
 
-export const detectHeaderRow = (records: readonly CsvRecord[]): number => {
+export const isLabelRow = (cells: readonly string[]): boolean =>
+  cells.some((c) => c.trim() !== "") && cells.every(isLabel);
+
+export const detectHeaderRow = (records: readonly CsvRecord[]): number | null => {
   const { width } = modalWidth(records);
-  const candidates = records
-    .map((r, index) => ({ r, index }))
-    .filter(({ r }) => r.cells.length === width);
-  const labelled = candidates.find(({ r }) => r.cells.every(looksLikeLabel));
-  return labelled?.index ?? candidates[0]?.index ?? 0;
+  const index = records.findIndex((r) => r.cells.length === width && isLabelRow(r.cells));
+  return index === -1 ? null : index;
 };
+
+export const headerCells = (
+  records: readonly CsvRecord[],
+  headerRow: number | null,
+): readonly string[] => (headerRow === null ? [] : (records[headerRow]?.cells ?? []));
+
+export const dataRecords = (
+  records: readonly CsvRecord[],
+  headerRow: number | null,
+): readonly CsvRecord[] => (headerRow === null ? records : records.slice(headerRow + 1));

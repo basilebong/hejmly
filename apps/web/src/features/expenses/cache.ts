@@ -150,6 +150,7 @@ export type CreateExpenseVariables = { input: CreateExpenseInput; key: string };
 
 export const createExpenseMutation = (env: ExpensesCacheEnv) =>
   mutationOptions<Expense, unknown, CreateExpenseVariables, Snapshot>({
+    mutationKey: EXPENSES_KEY,
     mutationFn: ({ input, key }) => {
       requireOnline(env);
       return env.api.createExpense(input, key);
@@ -190,6 +191,7 @@ export type UpdateExpenseVariables = { id: ExpenseId; month: Month; input: Updat
 
 export const updateExpenseMutation = (env: ExpensesCacheEnv) =>
   mutationOptions<Expense, unknown, UpdateExpenseVariables, Snapshot>({
+    mutationKey: EXPENSES_KEY,
     mutationFn: ({ id, input }) => {
       requireOnline(env);
       return env.api.updateExpense(id, input);
@@ -232,6 +234,7 @@ export type RemoveExpenseVariables = { id: ExpenseId; month: Month };
 
 export const removeExpenseMutation = (env: ExpensesCacheEnv) =>
   mutationOptions<void, unknown, RemoveExpenseVariables, Snapshot>({
+    mutationKey: EXPENSES_KEY,
     mutationFn: ({ id }) => {
       requireOnline(env);
       return env.api.deleteExpense(id);
@@ -256,6 +259,7 @@ export type SetSalaryVariables = { month: Month; amount: number };
 
 export const setSalaryMutation = (env: ExpensesCacheEnv) =>
   mutationOptions<Salary, unknown, SetSalaryVariables, Snapshot>({
+    mutationKey: EXPENSES_KEY,
     mutationFn: ({ month, amount }) => {
       requireOnline(env);
       return env.api.setSalary(month, amount);
@@ -280,6 +284,7 @@ export type CreateTransferVariables = { input: CreateTransferInput; key: string 
 
 export const createTransferMutation = (env: ExpensesCacheEnv) =>
   mutationOptions<Transfer, unknown, CreateTransferVariables, Snapshot>({
+    mutationKey: EXPENSES_KEY,
     mutationFn: ({ input, key }) => {
       requireOnline(env);
       return env.api.createTransfer(input, key);
@@ -309,6 +314,7 @@ export type RemoveTransferVariables = { id: TransferId };
 
 export const removeTransferMutation = (env: ExpensesCacheEnv) =>
   mutationOptions<void, unknown, RemoveTransferVariables, Snapshot>({
+    mutationKey: EXPENSES_KEY,
     mutationFn: ({ id }) => {
       requireOnline(env);
       return env.api.deleteTransfer(id);
@@ -340,6 +346,7 @@ export type ImportVariables = { input: ImportInput; key: string };
 
 export const importMutation = (env: Omit<ExpensesCacheEnv, "api"> & { api: ImportApi }) =>
   mutationOptions<ImportOutcome, unknown, ImportVariables>({
+    mutationKey: EXPENSES_KEY,
     mutationFn: ({ input, key }) => {
       if (!env.online()) throw new OfflineError();
       return env.api.importRows(input, key);

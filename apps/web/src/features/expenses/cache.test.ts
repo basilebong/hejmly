@@ -16,8 +16,10 @@ import { MutationObserver, QueryClient } from "@tanstack/react-query";
 import { ExpensesApiError } from "@/lib/expenses-api";
 import {
   createExpenseMutation,
+  createTransferMutation,
   type ExpensesApi,
   type ExpensesCacheEnv,
+  importMutation,
   monthQuery,
   overviewQuery,
   removeExpenseMutation,
@@ -25,7 +27,7 @@ import {
   setSalaryMutation,
   updateExpenseMutation,
 } from "./cache.ts";
-import { monthKey, OVERVIEW_KEY } from "./keys.ts";
+import { EXPENSES_KEY, monthKey, OVERVIEW_KEY } from "./keys.ts";
 
 const A = parseUserId("u_a");
 const B = parseUserId("u_b");
@@ -133,6 +135,23 @@ describe("queries", () => {
     const { env } = harness({});
     expect(overviewQuery(env).meta).toEqual({ persist: false });
     expect(monthQuery(env, NOV).meta).toEqual({ persist: false });
+  });
+});
+
+describe("mutations", () => {
+  test("every write is keyed so settle-up can wait for it to land", () => {
+    const { env } = harness({});
+    for (const options of [
+      createExpenseMutation(env),
+      updateExpenseMutation(env),
+      removeExpenseMutation(env),
+      setSalaryMutation(env),
+      createTransferMutation(env),
+      removeTransferMutation(env),
+      importMutation({ ...env, api: { importRows: () => new Promise(() => {}) } }),
+    ]) {
+      expect(options.mutationKey).toEqual([...EXPENSES_KEY]);
+    }
   });
 });
 

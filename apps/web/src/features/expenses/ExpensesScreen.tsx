@@ -18,7 +18,7 @@ import {
   monthRowLabel,
 } from "@hejmly/app-expenses/ui";
 import { FileCsvIcon, WarningCircleIcon } from "@phosphor-icons/react";
-import { useQuery } from "@tanstack/react-query";
+import { useIsMutating, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { type ReactElement, useId, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -36,6 +36,7 @@ import {
 } from "./drawers.tsx";
 import { useExpensesCacheEnv } from "./env.ts";
 import { clearSavedLayouts } from "./import/layouts.ts";
+import { EXPENSES_KEY } from "./keys.ts";
 import { useToday } from "./use-today.ts";
 
 type Open =
@@ -64,6 +65,7 @@ export const ExpensesScreen = (): ReactElement => {
   const env = useExpensesCacheEnv();
   const today = useToday();
   const overview = useQuery(overviewQuery(env));
+  const saving = useIsMutating({ mutationKey: EXPENSES_KEY }) > 0;
   const [open, setOpen] = useState<Open>({ kind: "none" });
   const opener = useRef<HTMLElement | null>(null);
   const heading = useRef<HTMLHeadingElement | null>(null);
@@ -205,7 +207,13 @@ export const ExpensesScreen = (): ReactElement => {
         overview={data}
         today={today}
         open={open.kind === "settle"}
-        checking={overview.isFetching}
+        balance={
+          overview.isFetching || saving
+            ? "checking"
+            : overview.isRefetchError
+              ? "unchecked"
+              : "fresh"
+        }
         onClose={close}
         onClosed={restoreFocus}
       />

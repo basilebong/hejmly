@@ -146,8 +146,9 @@ export const ColumnsStep = ({
   const joined = (samples: readonly string[]): string | null =>
     samples.length === 0 ? null : samples.join(" · ");
 
-  const headerLine = records[mapping.headerRow];
+  const headerLine = mapping.headerRow === null ? undefined : records[mapping.headerRow];
   const headerText = headers.find((h) => h.index === mapping.headerRow)?.text ?? null;
+  const NO_HEADER = "none";
 
   const columnOptions = (role: ColumnRole): PickerOption[] =>
     columns.map((c) => {
@@ -179,15 +180,24 @@ export const ColumnsStep = ({
         <OptionList
           label="Header row"
           mono
-          value={String(mapping.headerRow)}
-          options={headers.map((h) => ({
-            value: String(h.index),
-            title: `Line ${h.line}`,
-            lines: [h.text],
-            note: null,
-          }))}
+          value={mapping.headerRow === null ? NO_HEADER : String(mapping.headerRow)}
+          options={[
+            {
+              value: NO_HEADER,
+              title: "No header line",
+              lines: ["The first line is already a transaction."],
+              note: null,
+            },
+            ...headers.map((h) => ({
+              value: String(h.index),
+              title: `Line ${h.line}`,
+              lines: [h.text],
+              note: null,
+            })),
+          ]}
           onChange={(next) => {
-            const index = headers.find((h) => String(h.index) === next)?.index;
+            const index =
+              next === NO_HEADER ? null : headers.find((h) => String(h.index) === next)?.index;
             if (index !== undefined) onMapping(setHeaderRow(records, mapping, index));
             close();
           }}
@@ -243,7 +253,13 @@ export const ColumnsStep = ({
           <div className={cn(cardClass, "mt-0 divide-y divide-slate-100")}>
             <MappingFieldRow
               label="Header row"
-              value={headerLine === undefined ? "Choose a line" : `Line ${headerLine.line}`}
+              value={
+                mapping.headerRow === null
+                  ? "No header line"
+                  : headerLine === undefined
+                    ? "Choose a line"
+                    : `Line ${headerLine.line}`
+              }
               sample={headerText}
               onPress={() => setPicker({ kind: "header" })}
             />

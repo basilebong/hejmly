@@ -1,6 +1,7 @@
 import { oauthProviderClient } from "@better-auth/oauth-provider/client";
 import { createAuthClient } from "better-auth/react";
 
+import { clearSavedLayouts } from "@/features/expenses/import/layouts";
 import { forgetThisDevice } from "@/lib/push-device";
 import { QUERY_CACHE_PERSIST_KEY, queryClient } from "@/lib/query-client";
 
@@ -23,6 +24,7 @@ export const signOut = async (): Promise<unknown> => {
   queryClient.clear();
   if (typeof window !== "undefined") {
     window.localStorage.removeItem(QUERY_CACHE_PERSIST_KEY);
+    clearSavedLayouts(window.localStorage);
   }
   return result;
 };
