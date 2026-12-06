@@ -222,7 +222,7 @@ describe("expenses", () => {
       );
       expect(renamed.paidBy).toBe(ANNA);
       const again = okValue(await service.importRows(ANNA, { paidBy: ANNA, rows: [row()] }));
-      expect(again).toEqual({ created: 0, skipped: 1 });
+      expect(again).toEqual({ created: 0, skipped: 1, createdAt: START.getTime() });
     });
   });
 
@@ -252,6 +252,43 @@ describe("expenses", () => {
   });
 });
 
+describe("added between", () => {
+  test("lists what the viewer added in the window, still there, oldest first", async () => {
+    await withService(async (service, _db, time) => {
+      const from = time.now.getTime();
+      const sofaAdded = okValue(await service.createExpense(BASILE, sofa));
+      time.advance(1000);
+      okValue(
+        await service.importRows(BASILE, {
+          paidBy: ANNA,
+          rows: [row(), row({ date: parseDay("2026-10-30"), fingerprint: fp("b") })],
+        }),
+      );
+      const gone = okValue(await service.createExpense(BASILE, { ...sofa, description: "Oops" }));
+      okValue(await service.removeExpense(BASILE, gone.id));
+      okValue(await service.createExpense(ANNA, sofa));
+      time.advance(1000);
+      const to = time.now.getTime();
+      okValue(await service.createExpense(BASILE, sofa));
+
+      const added = okValue(await service.addedBetween(BASILE, from, to));
+      expect(added.map((a) => a.month)).toEqual([NOV, NOV, OCT]);
+      expect(added[0]?.id).toBe(sofaAdded.id);
+      expect(Object.keys(added[0] ?? {}).sort()).toEqual(["id", "month"]);
+      expect(okValue(await service.addedBetween(ANNA, from, to))).toHaveLength(1);
+    });
+  });
+
+  test("goes through the pair check like every other read", async () => {
+    await withService(async (service) => {
+      expect(await service.addedBetween(EVE, 0, Date.now())).toEqual({
+        kind: "err",
+        error: { kind: "not_a_partner" },
+      });
+    });
+  });
+});
+
 describe("import", () => {
   test("creates the selected rows and skips ones already imported for that payer", async () => {
     await withService(async (service) => {
@@ -262,7 +299,7 @@ describe("import", () => {
             rows: [row(), row({ fingerprint: fp("b") })],
           }),
         ),
-      ).toEqual({ created: 2, skipped: 0 });
+      ).toEqual({ created: 2, skipped: 0, createdAt: START.getTime() });
       expect(
         okValue(
           await service.importRows(BASILE, {
@@ -270,7 +307,7 @@ describe("import", () => {
             rows: [row(), row({ fingerprint: fp("c") })],
           }),
         ),
-      ).toEqual({ created: 1, skipped: 1 });
+      ).toEqual({ created: 1, skipped: 1, createdAt: START.getTime() });
       const imported = okValue(await service.month(BASILE, NOV)).expenses;
       expect(imported).toHaveLength(3);
       expect(imported.every((e) => e.origin === "import")).toBe(true);
@@ -283,6 +320,7 @@ describe("import", () => {
       expect(okValue(await service.importRows(BASILE, { paidBy: ANNA, rows: [row()] }))).toEqual({
         created: 1,
         skipped: 0,
+        createdAt: START.getTime(),
       });
     });
   });

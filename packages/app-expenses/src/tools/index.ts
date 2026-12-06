@@ -4,7 +4,7 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { match } from "ts-pattern";
 import * as v from "valibot";
 import * as z from "zod";
-import type { ExpensesService } from "../server/index.ts";
+import type { ExpensesAnnouncer, ExpensesService } from "../server/index.ts";
 import {
   type ArchivedMonth,
   type Balance,
@@ -34,6 +34,15 @@ export type ExpensesToolDeps = {
   service: ExpensesService;
   actor: UserId;
   audit: AuditRecorder;
+  announcer: ExpensesAnnouncer;
+};
+
+const safely = async (label: string, p: Promise<void>): Promise<void> => {
+  try {
+    await p;
+  } catch (e) {
+    console.error(`expenses ${label} failed`, e);
+  }
 };
 
 const UNTRUSTED =
@@ -146,7 +155,7 @@ const errorText = (error: ExpensesError): string =>
 const SPLIT_TEXT: Record<Split, string> = { equal: "split 50/50", income: "split by salary" };
 
 export const registerExpensesTools = (server: McpServer, deps: ExpensesToolDeps): void => {
-  const { service, actor, audit } = deps;
+  const { service, actor, audit, announcer } = deps;
   const auditor = createToolAuditor({ audit, actor, app: "expenses" });
 
   const nameOf = (h: Household, id: UserId): string =>
@@ -350,6 +359,7 @@ export const registerExpensesTools = (server: McpServer, deps: ExpensesToolDeps)
         return auditor.failure(action, result.error, errorText(result.error), {});
       }
       await auditor.record(action, { expenseId: result.value.id });
+      await safely("announce", announcer.expensesAdded(actor, result.value.createdAt));
       return reply(`Added ${expenseText(household.value, result.value)}.`, {
         expense: result.value,
       });
@@ -465,6 +475,7 @@ export const registerExpensesTools = (server: McpServer, deps: ExpensesToolDeps)
         return auditor.failure(action, result.error, errorText(result.error), { month });
       }
       await auditor.record(action, { month });
+      await safely("announce", announcer.monthsSettled(actor, [result.value.month]));
       return reply(settledText(household.value, result.value), {
         summary: redactSummary(result.value),
       });
@@ -491,6 +502,7 @@ export const registerExpensesTools = (server: McpServer, deps: ExpensesToolDeps)
       }
       const months = result.value.map((s) => s.month);
       await auditor.record(action, { months });
+      await safely("announce", announcer.monthsSettled(actor, months));
       return reply(result.value.map((s) => settledText(household.value, s)).join("\n"), {
         months: result.value.map(redactSummary),
       });
@@ -513,6 +525,7 @@ export const registerExpensesTools = (server: McpServer, deps: ExpensesToolDeps)
         return auditor.failure(action, result.error, errorText(result.error), { month });
       }
       await auditor.record(action, { month });
+      await safely("announce", announcer.monthReopened(actor, result.value.month));
       return reply(`Reopened ${month}; it can be edited again and is back in the open balance.`, {
         summary: redactSummary(result.value),
       });

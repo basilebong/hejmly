@@ -1,5 +1,5 @@
 import type { Db } from "@hejmly/core/server";
-import { and, desc, eq, isNotNull, isNull, lt, lte } from "@hejmly/core/server/drizzle";
+import { and, asc, desc, eq, gte, isNotNull, isNull, lt, lte } from "@hejmly/core/server/drizzle";
 import { users } from "@hejmly/core/server/schema";
 import { err, ok, parseUserId, type Result, type UserId } from "@hejmly/core/shared";
 import { match } from "ts-pattern";
@@ -49,6 +49,9 @@ import {
 } from "./schema.ts";
 import { rowToClosedMonth, rowToExpense, rowToSalary, toPartner } from "./serialize.ts";
 
+export type ImportReceipt = ImportOutcome & { createdAt: number };
+export type AddedExpense = { id: ExpenseId; month: Month };
+
 export type ExpensesService = {
   household(viewer: UserId): Promise<Result<Household, ExpensesError>>;
   overview(viewer: UserId): Promise<Result<ExpensesOverview, ExpensesError>>;
@@ -60,7 +63,12 @@ export type ExpensesService = {
     input: UpdateExpenseInput,
   ): Promise<Result<Expense, ExpensesError>>;
   removeExpense(viewer: UserId, id: ExpenseId): Promise<Result<{ id: ExpenseId }, ExpensesError>>;
-  importRows(viewer: UserId, input: ImportInput): Promise<Result<ImportOutcome, ExpensesError>>;
+  importRows(viewer: UserId, input: ImportInput): Promise<Result<ImportReceipt, ExpensesError>>;
+  addedBetween(
+    viewer: UserId,
+    from: number,
+    to: number,
+  ): Promise<Result<AddedExpense[], ExpensesError>>;
   knownFingerprints(viewer: UserId, paidBy: UserId): Promise<Result<Fingerprint[], ExpensesError>>;
   setSalary(viewer: UserId, month: Month, amount: number): Promise<Result<Salary, ExpensesError>>;
   settleMonth(
@@ -449,7 +457,27 @@ export const createExpensesService = (
             .all();
           created += inserted.length;
         }
-        return ok({ created, skipped: input.rows.length - created });
+        return ok({ created, skipped: input.rows.length - created, createdAt: at.getTime() });
+      });
+    },
+
+    async addedBetween(viewer, from, to) {
+      return read((tx) => {
+        const a = access(tx, viewer);
+        if (a.kind === "err") return a;
+        const rows = tx
+          .select({ id: expensesItems.id, month: expensesItems.month })
+          .from(expensesItems)
+          .where(
+            and(
+              eq(expensesItems.createdByUserId, viewer),
+              gte(expensesItems.createdAt, new Date(from)),
+              lt(expensesItems.createdAt, new Date(to)),
+            ),
+          )
+          .orderBy(asc(expensesItems.createdAt), asc(expensesItems.id))
+          .all();
+        return ok(rows.map((r) => ({ id: parseExpenseId(r.id), month: parseMonth(r.month) })));
       });
     },
 

@@ -10,7 +10,7 @@ import {
 import { sessions, users } from "../auth/schema.ts";
 import type { Db } from "../db/index.ts";
 import { createTestDevice, verifyVapid, withTestAuth } from "../test/index.ts";
-import { pushSubscriptions } from "./schema.ts";
+import { pushPreferences, pushSubscriptions } from "./schema.ts";
 import {
   createPushService,
   MAX_DEVICES_PER_PERSON,
@@ -259,13 +259,47 @@ describe("push service", () => {
 
   test("preferences default to on and are stored per person and topic", async () => {
     await withPush(async ({ service }) => {
-      expect(await service.preferences(ANNA)).toEqual({ grocery_added: true, todo_due: true });
+      const allOn = {
+        grocery_added: true,
+        todo_due: true,
+        expenses_added: true,
+        expenses_settled: true,
+      };
+      expect(await service.preferences(ANNA)).toEqual(allOn);
       expect(await service.updatePreferences(ANNA, { grocery_added: false })).toEqual({
         kind: "ok",
-        value: { grocery_added: false, todo_due: true },
+        value: { ...allOn, grocery_added: false },
       });
-      expect(await service.preferences(ANNA)).toEqual({ grocery_added: false, todo_due: true });
-      expect(await service.preferences(BASILE)).toEqual({ grocery_added: true, todo_due: true });
+      expect(await service.preferences(ANNA)).toEqual({ ...allOn, grocery_added: false });
+      expect(await service.preferences(BASILE)).toEqual(allOn);
+    });
+  });
+
+  test("the expenses topics are on for someone whose stored choices predate them", async () => {
+    await withPush(async ({ db, service, sent }) => {
+      await subscribe(service, BASILE, endpoint("basile"));
+      await db.insert(pushPreferences).values([
+        { userId: BASILE, topic: "grocery_added", enabled: false },
+        { userId: BASILE, topic: "todo_due", enabled: false },
+      ]);
+      expect(await service.preferences(BASILE)).toEqual({
+        grocery_added: false,
+        todo_due: false,
+        expenses_added: true,
+        expenses_settled: true,
+      });
+      for (const topic of ["expenses_added", "expenses_settled"] as const) {
+        expect(await service.notify(topic, { except: ANNA }, message)).toEqual({
+          kind: "ok",
+          value: { sent: 1, removed: 0, failed: 0 },
+        });
+      }
+      expect(sent.map((r) => r.endpoint)).toEqual([endpoint("basile"), endpoint("basile")]);
+      await service.updatePreferences(BASILE, { expenses_settled: false });
+      expect(await service.notify("expenses_settled", { except: ANNA }, message)).toEqual({
+        kind: "ok",
+        value: { sent: 0, removed: 0, failed: 0 },
+      });
     });
   });
 

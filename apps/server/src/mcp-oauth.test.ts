@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { createExpensesService } from "@hejmly/app-expenses/server";
+import { createExpensesService, type ExpensesAnnouncer } from "@hejmly/app-expenses/server";
 import type { CleanupScheduler, GroceryAnnouncer } from "@hejmly/app-grocery/server";
 import { createGroceryService } from "@hejmly/app-grocery/server";
 import { createRecipeService } from "@hejmly/app-recipes/server";
@@ -25,6 +25,13 @@ const noopCleanup: CleanupScheduler = {
 
 const noopAnnouncer: GroceryAnnouncer = {
   async itemAdded() {},
+  async close() {},
+};
+
+const noopExpensesAnnouncer: ExpensesAnnouncer = {
+  async expensesAdded() {},
+  async monthsSettled() {},
+  async monthReopened() {},
   async close() {},
 };
 
@@ -125,6 +132,7 @@ const withMcpServer = async (
                 currency: "CHF",
                 timeZone: "Europe/Zurich",
               }),
+              announcer: noopExpensesAnnouncer,
             },
             grocery: {
               service: createGroceryService(db),

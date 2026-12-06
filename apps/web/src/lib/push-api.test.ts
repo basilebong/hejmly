@@ -8,14 +8,21 @@ import {
 
 describe("mergePreferences", () => {
   test("changes only the topics in the change", () => {
-    const all = { grocery_added: true, todo_due: true };
-    expect(mergePreferences(all, { grocery_added: false })).toEqual({
-      grocery_added: false,
-      todo_due: true,
-    });
-    expect(mergePreferences(all, { todo_due: false })).toEqual({
+    const all = {
       grocery_added: true,
-      todo_due: false,
+      todo_due: true,
+      expenses_added: true,
+      expenses_settled: true,
+    };
+    expect(mergePreferences(all, { grocery_added: false })).toEqual({
+      ...all,
+      grocery_added: false,
+    });
+    expect(mergePreferences(all, { todo_due: false })).toEqual({ ...all, todo_due: false });
+    expect(mergePreferences(all, { expenses_added: false, expenses_settled: false })).toEqual({
+      ...all,
+      expenses_added: false,
+      expenses_settled: false,
     });
     expect(mergePreferences(all, {})).toEqual(all);
   });
@@ -39,11 +46,23 @@ describe("requestFailureOf", () => {
 
 describe("rollbackPreferences", () => {
   test("restores only the topics of the failed change, keeping newer changes to others", () => {
-    const before = { grocery_added: true, todo_due: true };
-    const now = { grocery_added: false, todo_due: false };
-    expect(rollbackPreferences(now, before, { grocery_added: false })).toEqual({
+    const before = {
       grocery_added: true,
+      todo_due: true,
+      expenses_added: true,
+      expenses_settled: true,
+    };
+    const now = {
+      grocery_added: false,
       todo_due: false,
+      expenses_added: false,
+      expenses_settled: true,
+    };
+    expect(rollbackPreferences(now, before, { expenses_added: false })).toEqual({
+      grocery_added: false,
+      todo_due: false,
+      expenses_added: true,
+      expenses_settled: true,
     });
   });
 });

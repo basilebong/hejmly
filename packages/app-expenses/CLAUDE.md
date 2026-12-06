@@ -12,9 +12,9 @@ Shared expenses for a household of exactly two people: a **50/50** list and a
   response schemas.
 - `./server` — Drizzle `expenses_items` / `expenses_salaries` /
   `expenses_settlements` / `expenses_household`, a service returning
-  `Result<T, ExpensesError>`, Hono routes at `/api/expenses`, and
+  `Result<T, ExpensesError>`, Hono routes at `/api/expenses`,
   `createSettlementPurger` (embedded Bunqueue, every 15 minutes and once at
-  startup).
+  startup) and `createExpensesAnnouncer` (push notifications).
 - `./tools` — MCP `expenses__*` tools.
 - `./ui` — presentational React components.
 
@@ -102,6 +102,21 @@ Shared expenses for a household of exactly two people: a **50/50** list and a
   tool output are JSON-quoted, and the model is told they are untrusted bank
   text. Amounts come in as decimal strings through `parseMoneyInput` and are
   re-validated with the HTTP schemas.
+- **Notifications.** `createExpensesAnnouncer` (`src/server/announcer.ts`)
+  tells the other partner (`{ except: actor }`) about activity; both topics
+  are on by default. New expenses (`expenses_added`) are batched like
+  grocery's announcer: one push per person per minute window, sent a few
+  seconds after it closes, counting that person's expenses from the window
+  that still exist (`addedBetween`), one tag per window, never sent twice.
+  Settle month, settle all and reopen (`expenses_settled`) are sent at once
+  with the tag `expenses-settle-<months>`, so a later message about the same
+  month replaces the earlier one. `POST /items`, `POST /imports` (only when
+  it created rows) and the settle/unsettle routes AND the matching MCP tools
+  call the announcer after the write; a failed announcement is logged and
+  never fails the write. **Privacy:** a notification names only the actor
+  and month names (`src/server/announce.ts`), never an amount, description
+  or salary: it shows on lock screens. The announcer and the purger share
+  `apps/server`'s `jobsDataPath` (one Bunqueue `dataPath` per process).
 - **Transactions.** Writes use `{ behavior: "immediate" }` and reads use
   `"deferred"`. bun:sqlite transactions are synchronous in Drizzle, so the
   callback must not `await`.

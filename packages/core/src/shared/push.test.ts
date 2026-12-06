@@ -45,6 +45,10 @@ describe("PushPreferencesInputSchema", () => {
   test("takes a boolean per known topic and rejects unknown topics", () => {
     expect(v.safeParse(PushPreferencesInputSchema, { grocery_added: false }).success).toBe(true);
     expect(v.safeParse(PushPreferencesInputSchema, { grocery_added: "no" }).success).toBe(false);
+    expect(
+      v.safeParse(PushPreferencesInputSchema, { expenses_added: false, expenses_settled: true })
+        .success,
+    ).toBe(true);
     expect(v.safeParse(PushPreferencesInputSchema, { lottery: true }).success).toBe(false);
   });
 });

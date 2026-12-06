@@ -1,4 +1,4 @@
-import type { ExpensesService } from "@hejmly/app-expenses/server";
+import type { ExpensesAnnouncer, ExpensesService } from "@hejmly/app-expenses/server";
 import { createExpensesRoutes } from "@hejmly/app-expenses/server";
 import type {
   CleanupScheduler,
@@ -48,6 +48,7 @@ export type ComposeOptions = {
   };
   expenses: {
     service: ExpensesService;
+    announcer: ExpensesAnnouncer;
   };
   grocery: {
     service: GroceryService;
@@ -96,6 +97,7 @@ export const createApp = ({
         jwksOrigin,
         allowedHosts,
         expenses: expenses.service,
+        expensesAnnouncer: expenses.announcer,
         grocery: grocery.service,
         recipes: recipes.service,
         todo: todo.service,
@@ -113,7 +115,10 @@ export const createApp = ({
     .route("/api/grocery", createGroceryRoutes(grocery))
     .route("/api/recipes", createRecipeRoutes(recipes))
     .route("/api/todo", createTodoRoutes(todo))
-    .route("/api/expenses", createExpensesRoutes({ service: expenses.service, audit }))
+    .route(
+      "/api/expenses",
+      createExpensesRoutes({ service: expenses.service, audit, announcer: expenses.announcer }),
+    )
     .route("/", mountStatic(staticRoot))
     .onError((err, c) => {
       if (err instanceof HTTPException) return err.getResponse();

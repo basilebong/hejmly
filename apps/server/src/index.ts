@@ -1,5 +1,9 @@
 import { dirname, resolve } from "node:path";
-import { createExpensesService, createSettlementPurger } from "@hejmly/app-expenses/server";
+import {
+  createExpensesAnnouncer,
+  createExpensesService,
+  createSettlementPurger,
+} from "@hejmly/app-expenses/server";
 import {
   createCleanupScheduler,
   createGroceryAnnouncer,
@@ -88,6 +92,11 @@ const dueReminders = createDueReminders({
   timeZone: env.HEJMLY_TIMEZONE,
   dataPath: jobsDataPath,
 });
+const expensesAnnouncer = createExpensesAnnouncer({
+  service: expensesService,
+  push: pushService,
+  dataPath: jobsDataPath,
+});
 const settlementPurger = createSettlementPurger({
   service: expensesService,
   dataPath: jobsDataPath,
@@ -107,7 +116,7 @@ const app = createApp({
   staticRoot,
   audit,
   assistants: { service: assistantsService },
-  expenses: { service: expensesService },
+  expenses: { service: expensesService, announcer: expensesAnnouncer },
   grocery: { service: groceryService, cleanup, announcer },
   push: { service: pushService },
   recipes: { service: recipeService },
@@ -122,6 +131,7 @@ const shutdown = async (signal: NodeJS.Signals): Promise<void> => {
   shuttingDown = true;
   console.info(`Hejmly server received ${signal}, shutting down`);
   await settlementPurger.close();
+  await expensesAnnouncer.close();
   await dueReminders.close();
   await announcer.close();
   await cleanup.close();

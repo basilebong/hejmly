@@ -1,4 +1,4 @@
-export { and, asc, desc, eq, isNotNull, isNull, lt, lte, relations, sql } from "drizzle-orm";
+export { and, asc, desc, eq, gte, isNotNull, isNull, lt, lte, relations, sql } from "drizzle-orm";
 export {
   alias,
   check,

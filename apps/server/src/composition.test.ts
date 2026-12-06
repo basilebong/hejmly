@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createExpensesService } from "@hejmly/app-expenses/server";
+import { createExpensesService, type ExpensesAnnouncer } from "@hejmly/app-expenses/server";
 import type { CleanupScheduler, GroceryAnnouncer } from "@hejmly/app-grocery/server";
 import { createGroceryService } from "@hejmly/app-grocery/server";
 import { createRecipeService } from "@hejmly/app-recipes/server";
@@ -24,6 +24,13 @@ const noopCleanup: CleanupScheduler = {
 
 const noopAnnouncer: GroceryAnnouncer = {
   async itemAdded() {},
+  async close() {},
+};
+
+const noopExpensesAnnouncer: ExpensesAnnouncer = {
+  async expensesAdded() {},
+  async monthsSettled() {},
+  async monthReopened() {},
   async close() {},
 };
 
@@ -58,6 +65,7 @@ const appFor = (
   membership: MembershipService,
   db: Db,
   baseURL = "http://localhost:5173",
+  expensesAnnouncer: ExpensesAnnouncer = noopExpensesAnnouncer,
 ) =>
   createApp({
     auth,
@@ -74,6 +82,7 @@ const appFor = (
         currency: "CHF",
         timeZone: "Europe/Zurich",
       }),
+      announcer: expensesAnnouncer,
     },
     grocery: groceryFor(db),
     recipes: { service: createRecipeService(db) },
@@ -241,6 +250,48 @@ describe("composition", () => {
         expect({ path, status: res.status }).toEqual({ path, status: 401 });
       }
     });
+  });
+
+  test("a new expense reaches the expenses announcer", async () => {
+    await withTestAuth(
+      { allowedEmails: "basile@example.com,anna@example.com" },
+      async ({ auth, membership, db, signSessionCookie }) => {
+        const ctx = await auth.$context;
+        const basile = await ctx.internalAdapter.createUser(
+          { name: "Basile", email: "basile@example.com" },
+          googleProvisioningSource,
+        );
+        await ctx.internalAdapter.createUser(
+          { name: "Anna", email: "anna@example.com" },
+          googleProvisioningSource,
+        );
+        const session = await ctx.internalAdapter.createSession(basile.id);
+        const added: string[] = [];
+        const app = appFor(auth, membership, db, "http://localhost:5173", {
+          ...noopExpensesAnnouncer,
+          async expensesAdded(by) {
+            added.push(by);
+          },
+        });
+        const res = await app.request("/api/expenses/items", {
+          method: "POST",
+          headers: {
+            cookie: `Hejmly.session_token=${await signSessionCookie(session.token)}`,
+            "content-type": "application/json",
+            origin: "http://localhost:5173",
+          },
+          body: JSON.stringify({
+            date: "2026-11-03",
+            description: "Sofa",
+            amount: 100,
+            paidBy: basile.id,
+            split: "equal",
+          }),
+        });
+        expect(res.status).toBe(201);
+        expect(added).toEqual([basile.id]);
+      },
+    );
   });
 
   test("push settings need a session", async () => {

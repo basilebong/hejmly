@@ -128,12 +128,15 @@ describe("push routes", () => {
 
   test("preferences can be read and changed, unknown topics are rejected", async () => {
     await withRoutes(async (ctx) => {
-      expect(await (await send(ctx, "GET", "/api/push/preferences")).json()).toEqual({
+      const allOn = {
         grocery_added: true,
         todo_due: true,
-      });
+        expenses_added: true,
+        expenses_settled: true,
+      };
+      expect(await (await send(ctx, "GET", "/api/push/preferences")).json()).toEqual(allOn);
       const changed = await send(ctx, "PATCH", "/api/push/preferences", { grocery_added: false });
-      expect(await changed.json()).toEqual({ grocery_added: false, todo_due: true });
+      expect(await changed.json()).toEqual({ ...allOn, grocery_added: false });
       const unknown = await send(ctx, "PATCH", "/api/push/preferences", { lottery: true });
       expect(unknown.status).toBe(400);
     });

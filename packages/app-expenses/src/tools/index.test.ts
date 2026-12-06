@@ -8,7 +8,7 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import * as v from "valibot";
-import { createExpensesService } from "../server/index.ts";
+import { createExpensesService, type ExpensesAnnouncer } from "../server/index.ts";
 import { parseMonth, SETTLEMENT_RETENTION_MS } from "../shared/index.ts";
 import { registerExpensesTools } from "./index.ts";
 
@@ -21,7 +21,27 @@ const seed = async (auth: Auth, name: string, email: string): Promise<UserId> =>
   return parseUserId(user.id);
 };
 
-type Ctx = { client: Client; basile: UserId; anna: UserId; db: Db };
+type Announced =
+  | { kind: "added"; by: UserId; at: number }
+  | { kind: "settled"; by: UserId; months: string[] }
+  | { kind: "reopened"; by: UserId; month: string };
+
+type Ctx = { client: Client; basile: UserId; anna: UserId; db: Db; announced: Announced[] };
+
+const recordingAnnouncer = (fails = false) => {
+  const announced: Announced[] = [];
+  const note = async (entry: Announced): Promise<void> => {
+    if (fails) throw new Error("push is down");
+    announced.push(entry);
+  };
+  const announcer: ExpensesAnnouncer = {
+    expensesAdded: (by, at) => note({ kind: "added", by, at }),
+    monthsSettled: (by, months) => note({ kind: "settled", by, months: [...months] }),
+    monthReopened: (by, month) => note({ kind: "reopened", by, month }),
+    async close() {},
+  };
+  return { announcer, announced };
+};
 
 const serviceFor = (db: Db, now: Date = NOW) =>
   createExpensesService(db, {
@@ -31,12 +51,17 @@ const serviceFor = (db: Db, now: Date = NOW) =>
     now: () => now,
   });
 
-const connect = async (db: Db, actor: UserId): Promise<Client> => {
+const connect = async (
+  db: Db,
+  actor: UserId,
+  announcer: ExpensesAnnouncer = recordingAnnouncer().announcer,
+): Promise<Client> => {
   const server = new McpServer({ name: "Hejmly-test", version: "1.0.0" });
   registerExpensesTools(server, {
     service: serviceFor(db),
     actor,
     audit: createAuditRecorder(db),
+    announcer,
   });
   const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
   const client = new Client({ name: "test-client", version: "1.0.0" });
@@ -45,11 +70,15 @@ const connect = async (db: Db, actor: UserId): Promise<Client> => {
   return client;
 };
 
-const withClient = async (fn: (ctx: Ctx) => Promise<void>): Promise<void> => {
+const withClient = async (
+  fn: (ctx: Ctx) => Promise<void>,
+  { announcerFails = false }: { announcerFails?: boolean } = {},
+): Promise<void> => {
   await withTestAuth({ allowedEmails: ALLOWED }, async ({ auth, db }) => {
     const basile = await seed(auth, "Basile", "basile@example.com");
     const anna = await seed(auth, "Anna", "anna@example.com");
-    await fn({ client: await connect(db, basile), basile, anna, db });
+    const { announcer, announced } = recordingAnnouncer(announcerFails);
+    await fn({ client: await connect(db, basile, announcer), basile, anna, db, announced });
   });
 };
 
@@ -382,5 +411,58 @@ describe("months and settlements", () => {
       expect(r.isError).toBe(true);
       expect(r.structuredContent).toEqual({ error: { kind: "not_a_pair", members: 1 } });
     });
+  });
+});
+
+describe("notifications", () => {
+  const sofa = (paidBy: UserId) => ({
+    date: "2026-11-03",
+    description: "Sofa",
+    amount: "100",
+    paidBy,
+    split: "equal",
+  });
+
+  test("adding an expense tells the other partner; a refused add does not", async () => {
+    await withClient(async ({ client, basile, announced }) => {
+      const added = await call(client, "expenses__add_expense", sofa(basile));
+      expect(added.isError).toBeFalsy();
+      const refused = await call(client, "expenses__add_expense", { ...sofa(basile), amount: "0" });
+      expect(refused.isError).toBe(true);
+      expect(announced).toEqual([{ kind: "added", by: basile, at: NOW.getTime() }]);
+    });
+  });
+
+  test("settling, reopening and settling everything are each announced", async () => {
+    await withClient(async ({ client, basile, announced }) => {
+      await call(client, "expenses__add_expense", sofa(basile));
+      const current = await call(client, "expenses__settle_month", { month: "2026-12" });
+      expect(current.isError).toBe(true);
+      await call(client, "expenses__settle_month", { month: "2026-11" });
+      await call(client, "expenses__unsettle_month", { month: "2026-11" });
+      await call(client, "expenses__settle_all");
+      expect(announced.filter((a) => a.kind !== "added")).toEqual([
+        { kind: "settled", by: basile, months: ["2026-11"] },
+        { kind: "reopened", by: basile, month: "2026-11" },
+        { kind: "settled", by: basile, months: ["2026-11"] },
+      ]);
+    });
+  });
+
+  test("a failing announcement never fails the tool call", async () => {
+    await withClient(
+      async ({ client, basile }) => {
+        for (const [name, args] of [
+          ["expenses__add_expense", sofa(basile)],
+          ["expenses__settle_month", { month: "2026-11" }],
+          ["expenses__unsettle_month", { month: "2026-11" }],
+          ["expenses__settle_all", {}],
+        ] as const) {
+          const result = await call(client, name, args);
+          expect({ name, isError: result.isError ?? false }).toEqual({ name, isError: false });
+        }
+      },
+      { announcerFails: true },
+    );
   });
 });

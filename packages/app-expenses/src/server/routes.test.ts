@@ -19,6 +19,7 @@ import {
   SettledMonthEnvelopeSchema,
   SettledMonthsSchema,
 } from "../shared/index.ts";
+import type { ExpensesAnnouncer } from "./announcer.ts";
 import { createExpensesRoutes } from "./routes.ts";
 import { createExpensesService } from "./service.ts";
 
@@ -29,11 +30,32 @@ const NOW = new Date("2026-12-10T12:00:00Z");
 
 type Person = { userId: string; cookie: string };
 
+type Announced =
+  | { kind: "added"; by: string; at: number }
+  | { kind: "settled"; by: string; months: string[] }
+  | { kind: "reopened"; by: string; month: string };
+
 type Ctx = {
   app: Hono<{ Variables: SessionVariables }>;
   db: Db;
   basile: Person;
   anna: Person;
+  announced: Announced[];
+};
+
+const recordingAnnouncer = (fails: boolean) => {
+  const announced: Announced[] = [];
+  const note = async (entry: Announced): Promise<void> => {
+    if (fails) throw new Error("push is down");
+    announced.push(entry);
+  };
+  const announcer: ExpensesAnnouncer = {
+    expensesAdded: (by, at) => note({ kind: "added", by, at }),
+    monthsSettled: (by, months) => note({ kind: "settled", by, months: [...months] }),
+    monthReopened: (by, month) => note({ kind: "reopened", by, month }),
+    async close() {},
+  };
+  return { announcer, announced };
 };
 
 const signIn = async (
@@ -47,7 +69,10 @@ const signIn = async (
   return { userId: user.id, cookie: `Hejmly.session_token=${await sign(session.token)}` };
 };
 
-const withExpenses = async (fn: (ctx: Ctx) => Promise<void>): Promise<void> => {
+const withExpenses = async (
+  fn: (ctx: Ctx) => Promise<void>,
+  { announcerFails = false }: { announcerFails?: boolean } = {},
+): Promise<void> => {
   await withTestAuth(
     { allowedEmails: `${BASILE_EMAIL},${ANNA_EMAIL}` },
     async ({ auth, membership, db, signSessionCookie }) => {
@@ -59,10 +84,14 @@ const withExpenses = async (fn: (ctx: Ctx) => Promise<void>): Promise<void> => {
         timeZone: "Europe/Zurich",
         now: () => NOW,
       });
+      const { announcer, announced } = recordingAnnouncer(announcerFails);
       const app = new Hono<{ Variables: SessionVariables }>()
         .use("/api/*", createRequireSession(auth, membership))
-        .route("/api/expenses", createExpensesRoutes({ service, audit: createAuditRecorder(db) }));
-      await fn({ app, db, basile, anna });
+        .route(
+          "/api/expenses",
+          createExpensesRoutes({ service, audit: createAuditRecorder(db), announcer }),
+        );
+      await fn({ app, db, basile, anna, announced });
     },
   );
 };
@@ -650,5 +679,143 @@ describe("settlements", () => {
         expect(await json(res)).toEqual(locked);
       }
     });
+  });
+});
+
+describe("notifications", () => {
+  test("a new expense is announced with its creation time; a refused one is not", async () => {
+    await withExpenses(async ({ app, basile, anna, announced }) => {
+      const created = await send(app, "/items", {
+        method: "POST",
+        cookie: basile.cookie,
+        body: expenseBody(anna.userId),
+      });
+      expect(created.status).toBe(201);
+      const invalid = await send(app, "/items", {
+        method: "POST",
+        cookie: basile.cookie,
+        body: { ...expenseBody(anna.userId), amount: -1 },
+      });
+      expect(invalid.status).toBe(400);
+      expect(announced).toEqual([{ kind: "added", by: basile.userId, at: NOW.getTime() }]);
+    });
+  });
+
+  test("an import is announced once when it created rows, never when all were repeats", async () => {
+    await withExpenses(async ({ app, basile, announced }) => {
+      const body = {
+        paidBy: basile.userId,
+        rows: [
+          {
+            date: "2026-11-05",
+            description: "Coop",
+            amount: 5000,
+            split: "income",
+            fingerprint: FP,
+          },
+          {
+            date: "2026-10-05",
+            description: "Migros",
+            amount: 700,
+            split: "equal",
+            fingerprint: "b".repeat(64),
+          },
+        ],
+      };
+      const first = await send(app, "/imports", { method: "POST", cookie: basile.cookie, body });
+      expect(await json(first)).toEqual({ created: 2, skipped: 0 });
+      const again = await send(app, "/imports", { method: "POST", cookie: basile.cookie, body });
+      expect(await json(again)).toEqual({ created: 0, skipped: 2 });
+      expect(announced).toEqual([{ kind: "added", by: basile.userId, at: NOW.getTime() }]);
+    });
+  });
+
+  test("settling a month, reopening it and settling everything are each announced", async () => {
+    await withExpenses(async ({ app, basile, anna, announced }) => {
+      await send(app, "/items", {
+        method: "POST",
+        cookie: anna.cookie,
+        body: expenseBody(basile.userId),
+      });
+      const expected = {
+        expected: { kind: "owes", from: anna.userId, to: basile.userId, amount: 60000 },
+      };
+      const stale = await send(app, "/months/2026-11/settlement", {
+        method: "POST",
+        cookie: anna.cookie,
+        body: { expected: { kind: "even" } },
+      });
+      expect(stale.status).toBe(409);
+      await send(app, "/months/2026-11/settlement", {
+        method: "POST",
+        cookie: anna.cookie,
+        body: expected,
+      });
+      await send(app, "/months/2026-11/settlement", { method: "DELETE", cookie: basile.cookie });
+      await send(app, "/settlements", { method: "POST", cookie: basile.cookie, body: expected });
+      expect(announced.filter((a) => a.kind !== "added")).toEqual([
+        { kind: "settled", by: anna.userId, months: ["2026-11"] },
+        { kind: "reopened", by: basile.userId, month: "2026-11" },
+        { kind: "settled", by: basile.userId, months: ["2026-11"] },
+      ]);
+    });
+  });
+
+  test("a failing announcement never fails the write", async () => {
+    await withExpenses(
+      async ({ app, db, basile, anna }) => {
+        const created = await send(app, "/items", {
+          method: "POST",
+          cookie: anna.cookie,
+          body: expenseBody(basile.userId),
+        });
+        expect(created.status).toBe(201);
+        const imported = await send(app, "/imports", {
+          method: "POST",
+          cookie: basile.cookie,
+          body: {
+            paidBy: basile.userId,
+            rows: [
+              {
+                date: "2026-11-05",
+                description: "Coop",
+                amount: 5000,
+                split: "equal",
+                fingerprint: FP,
+              },
+            ],
+          },
+        });
+        expect(imported.status).toBe(201);
+        const expected = {
+          expected: { kind: "owes", from: anna.userId, to: basile.userId, amount: 62500 },
+        };
+        const settled = await send(app, "/months/2026-11/settlement", {
+          method: "POST",
+          cookie: anna.cookie,
+          body: expected,
+        });
+        expect(settled.status).toBe(201);
+        const reopened = await send(app, "/months/2026-11/settlement", {
+          method: "DELETE",
+          cookie: anna.cookie,
+        });
+        expect(reopened.status).toBe(200);
+        const all = await send(app, "/settlements", {
+          method: "POST",
+          cookie: anna.cookie,
+          body: expected,
+        });
+        expect(all.status).toBe(201);
+        expect(auditActions(db)).toEqual([
+          "expenses.create_expense",
+          "expenses.import",
+          "expenses.settle_month",
+          "expenses.unsettle_month",
+          "expenses.settle_all",
+        ]);
+      },
+      { announcerFails: true },
+    );
   });
 });
