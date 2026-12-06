@@ -1,5 +1,5 @@
 import type { UserId } from "@hejmly/core/shared";
-import { type FormEvent, type ReactElement, useEffect, useId, useRef, useState } from "react";
+import { type FormEvent, type ReactElement, useId, useRef, useState } from "react";
 import { match } from "ts-pattern";
 import {
   type CreateTaskInput,
@@ -54,11 +54,6 @@ const TaskForm = <T,>({
   const formRef = useRef<HTMLFormElement>(null);
   const ids = { title: useId(), notes: useId(), due: useId(), assignee: useId(), error: useId() };
 
-  useEffect(() => {
-    if (!autoFocusTitle) return;
-    titleRef.current?.focus();
-  }, [autoFocusTitle]);
-
   const set = <K extends keyof TaskDraft>(key: K, value: TaskDraft[K]): void =>
     setDraft((d) => ({ ...d, [key]: value }));
 
@@ -88,6 +83,7 @@ const TaskForm = <T,>({
             <textarea
               id={ids.title}
               ref={titleRef}
+              data-autofocus={autoFocusTitle ? "" : undefined}
               rows={2}
               inputMode="text"
               autoComplete="off"

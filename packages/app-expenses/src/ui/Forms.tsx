@@ -107,11 +107,6 @@ export const AmountField = ({
   inputRef,
 }: AmountFieldProps): ReactElement => {
   const errorId = `${id}-error`;
-  const ownRef = useRef<HTMLInputElement | null>(null);
-  const ref = inputRef ?? ownRef;
-  useEffect(() => {
-    if (autoFocus) ref.current?.focus();
-  }, [autoFocus, ref]);
   return (
     <div>
       <label htmlFor={id} className={fieldLabelClass}>
@@ -123,7 +118,8 @@ export const AmountField = ({
         </span>
         <input
           id={id}
-          ref={ref}
+          ref={inputRef}
+          data-autofocus={autoFocus ? "" : undefined}
           type="text"
           inputMode="decimal"
           autoComplete="off"

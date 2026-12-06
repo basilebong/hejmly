@@ -1,4 +1,4 @@
-import { type FormEvent, type ReactElement, useEffect, useRef, useState } from "react";
+import { type FormEvent, type ReactElement, useState } from "react";
 import { match } from "ts-pattern";
 import type { DraftResult } from "../shared/index.ts";
 
@@ -33,12 +33,6 @@ export const TwoFieldForm = <T,>({
   const [primary, setPrimary] = useState(initialPrimary);
   const [secondary, setSecondary] = useState(initialSecondary);
   const [error, setError] = useState<string | null>(null);
-  const primaryRef = useRef<HTMLInputElement>(null);
-
-  useEffect(() => {
-    primaryRef.current?.focus();
-    if (selectOnFocus) primaryRef.current?.select();
-  }, [selectOnFocus]);
 
   const handleSubmit = (e: FormEvent<HTMLFormElement>): void => {
     e.preventDefault();
@@ -71,7 +65,7 @@ export const TwoFieldForm = <T,>({
             value={primary}
             onChange={(e) => setPrimary(e.currentTarget.value)}
             placeholder={copy.primaryPlaceholder}
-            ref={primaryRef}
+            data-autofocus={selectOnFocus ? "select" : ""}
             className="mt-1.5 flex min-h-12 w-full items-center rounded-xl border-[1.5px] border-slate-500 bg-white px-4 text-base text-slate-900 transition-colors outline-none placeholder:text-slate-500 focus:border-slate-900 focus:ring-1 focus:ring-slate-900"
           />
         </label>
