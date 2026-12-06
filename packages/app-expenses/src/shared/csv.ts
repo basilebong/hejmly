@@ -170,8 +170,13 @@ export const isLabelRow = (cells: readonly string[]): boolean =>
 
 export const detectHeaderRow = (records: readonly CsvRecord[]): number | null => {
   const { width } = modalWidth(records);
-  const index = records.findIndex((r) => r.cells.length === width && isLabelRow(r.cells));
-  return index === -1 ? null : index;
+  const filled = (r: CsvRecord): number => r.cells.filter((c) => c.trim() !== "").length;
+  let best: { index: number; filled: number } | null = null;
+  for (const [index, r] of records.entries()) {
+    if (r.cells.length !== width || !isLabelRow(r.cells)) continue;
+    if (best === null || filled(r) > best.filled) best = { index, filled: filled(r) };
+  }
+  return best?.index ?? null;
 };
 
 export const headerCells = (

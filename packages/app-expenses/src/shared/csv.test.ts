@@ -151,6 +151,15 @@ describe("detectHeaderRow", () => {
     if (r.kind === "ok") expect(detectHeaderRow(r.value)).toBe(0);
   });
 
+  test("a padded preamble line loses to the header with more column names", () => {
+    const r = parseCsv(
+      "Kontoinhaber;Max Muster;;\nDatum;Text;Belastung;Gutschrift\n01.11.2026;Coop;12,50;\n02.11.2026;Lohn;;5000,00",
+      ";",
+    );
+    if (r.kind === "err") throw new Error(r.error.kind);
+    expect(detectHeaderRow(r.value)).toBe(1);
+  });
+
   test("no header line when every row is a transaction", () => {
     const r = parseCsv(
       "2026-11-01,Rent Acme,-1800.00\n2026-11-02,Coop,-12.50\n2026-11-03,Migros,-7.20",
