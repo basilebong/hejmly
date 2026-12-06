@@ -48,6 +48,13 @@ const timeZoneSchema = v.pipe(
   v.check(isTimeZone, "Use an IANA time zone like Europe/Berlin"),
 );
 
+const isCurrency = (raw: string): boolean => Intl.supportedValuesOf("currency").includes(raw);
+const currencySchema = v.pipe(
+  v.string(),
+  v.regex(/^[A-Z]{3}$/, "Use an ISO 4217 code like CHF or EUR"),
+  v.check(isCurrency, "Use an ISO 4217 code like CHF or EUR"),
+);
+
 const envSchema = v.object({
   PORT: v.optional(portSchema, "3000"),
   CI: v.optional(flagSchema, ""),
@@ -75,6 +82,7 @@ const runtimeEnvSchema = v.object({
   DATABASE_PATH: nonEmptySchema,
   HEJMLY_ALLOWED_EMAILS: emailListSchema,
   HEJMLY_TIMEZONE: v.optional(timeZoneSchema, "UTC"),
+  HEJMLY_CURRENCY: v.optional(currencySchema, "EUR"),
   MCP_HOST: v.optional(nonEmptySchema),
 });
 

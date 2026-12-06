@@ -1,0 +1,44 @@
+import { useQueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
+
+import {
+  createExpense,
+  createTransfer,
+  deleteExpense,
+  deleteTransfer,
+  fetchMonth,
+  fetchOverview,
+  importRows,
+  setSalary,
+  updateExpense,
+} from "@/lib/expenses-api";
+import type { ExpensesApi, ExpensesCacheEnv, ImportApi } from "./cache.ts";
+
+const expensesApi: ExpensesApi & ImportApi = {
+  fetchOverview,
+  fetchMonth,
+  createExpense,
+  updateExpense,
+  deleteExpense,
+  setSalary,
+  createTransfer,
+  deleteTransfer,
+  importRows,
+};
+
+const notify = {
+  error: (message: string) => {
+    toast.error(message);
+  },
+  info: (message: string) => {
+    toast.info(message);
+  },
+  success: (message: string) => {
+    toast.success(message);
+  },
+};
+
+export const useExpensesCacheEnv = (): ExpensesCacheEnv & { api: ImportApi } => {
+  const qc = useQueryClient();
+  return { qc, api: expensesApi, online: () => navigator.onLine, notify };
+};

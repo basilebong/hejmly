@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { createExpensesService } from "@hejmly/app-expenses/server";
 import type { CleanupScheduler, GroceryAnnouncer } from "@hejmly/app-grocery/server";
 import { createGroceryService } from "@hejmly/app-grocery/server";
 import { createRecipeService } from "@hejmly/app-recipes/server";
@@ -67,6 +68,9 @@ const appFor = (
     allowedHosts: ["localhost", "localhost:5173"],
     audit: createAuditRecorder(db),
     assistants: { service: createAssistantsService(db) },
+    expenses: {
+      service: createExpensesService(db, { isMember: membership.allowsEmail, currency: "CHF" }),
+    },
     grocery: groceryFor(db),
     recipes: { service: createRecipeService(db) },
     todo: { service: createTodoService(db, { isMember: () => true }) },
@@ -150,6 +154,18 @@ describe("composition", () => {
       { path: "/api/todo/projects", body: { name: "Forged" } },
       { path: "/api/grocery/items", body: { name: "Forged" } },
       { path: "/api/recipes", body: { title: "Forged" } },
+      {
+        path: "/api/expenses/items",
+        body: {
+          date: "2026-11-03",
+          description: "Forged",
+          amount: 100,
+          paidBy: "u1",
+          split: "equal",
+        },
+      },
+      { path: "/api/expenses/imports", body: { paidBy: "u1", rows: [] } },
+      { path: "/api/expenses/transfers", body: { from: "u1", to: "u2", amount: 1 } },
       { path: "/api/push/subscriptions", body: { endpoint: "https://fcm.googleapis.com/x" } },
       { path: "/api/push/subscriptions/check", body: { endpoint: "https://fcm.googleapis.com/x" } },
     ];
@@ -181,6 +197,9 @@ describe("composition", () => {
           expect(db.$client.query("SELECT COUNT(*) AS n FROM grocery_items").get()).toEqual({
             n: 0,
           });
+          expect(db.$client.query("SELECT COUNT(*) AS n FROM expenses_items").get()).toEqual({
+            n: 0,
+          });
         },
       );
     });
@@ -206,6 +225,16 @@ describe("composition", () => {
           expect(bodilessFromApp.status).toBe(404);
         },
       );
+    });
+  });
+
+  test("expenses need a session", async () => {
+    await withTestAuth({}, async ({ auth, membership, db }) => {
+      const app = appFor(auth, membership, db);
+      for (const path of ["/api/expenses/overview", "/api/expenses/months/2026-11"]) {
+        const res = await app.request(path);
+        expect({ path, status: res.status }).toEqual({ path, status: 401 });
+      }
     });
   });
 

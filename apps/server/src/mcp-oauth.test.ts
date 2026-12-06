@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { createExpensesService } from "@hejmly/app-expenses/server";
 import type { CleanupScheduler, GroceryAnnouncer } from "@hejmly/app-grocery/server";
 import { createGroceryService } from "@hejmly/app-grocery/server";
 import { createRecipeService } from "@hejmly/app-recipes/server";
@@ -118,6 +119,12 @@ const withMcpServer = async (
             staticRoot: "/nonexistent/hejmly-web-dist",
             audit: createAuditRecorder(db),
             assistants: { service: createAssistantsService(db) },
+            expenses: {
+              service: createExpensesService(db, {
+                isMember: current.membership.allowsEmail,
+                currency: "CHF",
+              }),
+            },
             grocery: {
               service: createGroceryService(db),
               cleanup: noopCleanup,
@@ -327,6 +334,22 @@ describe("MCP over OAuth (end-to-end)", () => {
       expect(db.$client.query("SELECT action, via FROM audit_log").all()).toEqual([
         { action: "todo__add_project", via: "mcp" },
       ]);
+    });
+  });
+
+  test("the same token lists the expenses tools, without an import tool", async () => {
+    await withMcpServer(async ({ baseURL, cookie }) => {
+      const { accessToken } = await runClaudeOAuthFlow(baseURL, cookie);
+      const list = await callMcp(baseURL, accessToken, {
+        jsonrpc: "2.0",
+        id: 1,
+        method: "tools/list",
+      });
+      expect(list.status).toBe(200);
+      const payload = JSON.stringify(dataPayload(await list.text()));
+      expect(payload).toContain("expenses__get_overview");
+      expect(payload).toContain("expenses__set_my_salary");
+      expect(payload).not.toContain("expenses__import");
     });
   });
 

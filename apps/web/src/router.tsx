@@ -9,6 +9,9 @@ import { ConsentScreen } from "@/features/auth/ConsentScreen";
 import { FirstArrivalScreen } from "@/features/auth/FirstArrivalScreen";
 import { RejectedScreen } from "@/features/auth/RejectedScreen";
 import { SignInScreen } from "@/features/auth/SignInScreen";
+import { ExpensesScreen } from "@/features/expenses/ExpensesScreen";
+import { ImportScreen } from "@/features/expenses/import/ImportScreen";
+import { MonthScreen } from "@/features/expenses/MonthScreen";
 import { GroceryScreen } from "@/features/grocery/GroceryScreen";
 import { MeScreen } from "@/features/me/MeScreen";
 import { CreateRecipeScreen } from "@/features/recipes/CreateRecipeScreen";
@@ -141,6 +144,39 @@ export const todoProjectRoute = createRoute({
   },
 });
 
+export const expensesRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/expenses",
+  component: () => (
+    <AuthGuard>
+      <ExpensesScreen />
+    </AuthGuard>
+  ),
+});
+
+export const expensesImportRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/expenses/import",
+  component: () => (
+    <AuthGuard>
+      <ImportScreen />
+    </AuthGuard>
+  ),
+});
+
+export const expensesMonthRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/expenses/$month",
+  component: () => {
+    const { month } = expensesMonthRoute.useParams();
+    return (
+      <AuthGuard>
+        <MonthScreen month={month} />
+      </AuthGuard>
+    );
+  },
+});
+
 export const appsRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/apps",
@@ -187,6 +223,9 @@ const routeTree = rootRoute.addChildren([
   editRecipeRoute,
   todoRoute,
   todoProjectRoute,
+  expensesRoute,
+  expensesImportRoute,
+  expensesMonthRoute,
   appsRoute,
   meRoute,
   consentRoute,
