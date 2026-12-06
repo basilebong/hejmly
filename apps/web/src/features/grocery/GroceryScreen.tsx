@@ -24,7 +24,12 @@ import { toast } from "sonner";
 import { match } from "ts-pattern";
 
 import { BottomNav } from "@/components/BottomNav";
-import { Drawer, DrawerContent, DrawerDescription, DrawerTitle } from "@/components/ui/drawer";
+import {
+  ResponsiveDialog,
+  ResponsiveDialogContent,
+  ResponsiveDialogDescription,
+  ResponsiveDialogTitle,
+} from "@/components/ui/responsive-dialog";
 import { useOnlineStatus } from "@/hooks/useOnlineStatus";
 import { createItem, deleteItem, fetchItems, togglePurchased, updateItem } from "@/lib/grocery-api";
 import { useSessionAuthor } from "@/lib/session-author";
@@ -370,26 +375,26 @@ export const GroceryScreen = (): ReactElement => {
       <Fab onClick={() => setDrawer({ kind: "add" })} />
       <BottomNav active="grocery" />
 
-      <Drawer
+      <ResponsiveDialog
         open={drawer.kind === "add"}
         onOpenChange={(open) => {
           if (!open) setDrawer(DRAWER_NONE);
         }}
       >
-        <DrawerContent className="rounded-t-3xl bg-white">
-          <DrawerTitle className="sr-only">Add a grocery item</DrawerTitle>
-          <DrawerDescription className="sr-only">
+        <ResponsiveDialogContent>
+          <ResponsiveDialogTitle className="sr-only">Add a grocery item</ResponsiveDialogTitle>
+          <ResponsiveDialogDescription className="sr-only">
             Name the item, optionally add a description.
-          </DrawerDescription>
+          </ResponsiveDialogDescription>
           <div className="flex max-h-[70dvh] flex-col pt-3 pb-2">
             {drawer.kind === "add" && (
               <AddItemForm onSubmit={handleCreate} onCancel={() => setDrawer(DRAWER_NONE)} />
             )}
           </div>
-        </DrawerContent>
-      </Drawer>
+        </ResponsiveDialogContent>
+      </ResponsiveDialog>
 
-      <Drawer
+      <ResponsiveDialog
         open={editingItem !== null}
         onOpenChange={(open) => {
           if (open) return;
@@ -397,11 +402,11 @@ export const GroceryScreen = (): ReactElement => {
           setDrawer(DRAWER_NONE);
         }}
       >
-        <DrawerContent className="rounded-t-3xl bg-white">
-          <DrawerTitle className="sr-only">Edit grocery item</DrawerTitle>
-          <DrawerDescription className="sr-only">
+        <ResponsiveDialogContent>
+          <ResponsiveDialogTitle className="sr-only">Edit grocery item</ResponsiveDialogTitle>
+          <ResponsiveDialogDescription className="sr-only">
             Change the item name or description.
-          </DrawerDescription>
+          </ResponsiveDialogDescription>
           <div className="flex max-h-[70dvh] flex-col pt-3 pb-2">
             {editingItem !== null && (
               <EditItemForm
@@ -413,25 +418,22 @@ export const GroceryScreen = (): ReactElement => {
               />
             )}
           </div>
-        </DrawerContent>
-      </Drawer>
+        </ResponsiveDialogContent>
+      </ResponsiveDialog>
 
-      <Drawer
+      <ResponsiveDialog
         open={removingItem !== null}
         onOpenChange={(open) => {
           if (!open) setDrawer(DRAWER_NONE);
         }}
       >
-        <DrawerContent
-          className="rounded-t-3xl bg-white"
-          onOpenAutoFocus={(e) => e.preventDefault()}
-        >
-          <DrawerTitle className="px-5 pt-2 text-lg font-semibold text-slate-900">
+        <ResponsiveDialogContent onOpenAutoFocus={(e) => e.preventDefault()}>
+          <ResponsiveDialogTitle className="px-5 pt-2 text-lg font-semibold text-slate-900">
             Remove {removingItem?.name ?? "item"}?
-          </DrawerTitle>
-          <DrawerDescription className="px-5 pt-1 text-sm text-slate-600">
+          </ResponsiveDialogTitle>
+          <ResponsiveDialogDescription className="px-5 pt-1 text-sm text-slate-600">
             This can't be undone — the item will be gone for everyone in the household.
-          </DrawerDescription>
+          </ResponsiveDialogDescription>
           <div className="flex flex-col gap-2.5 px-5 pt-5 pb-[max(env(safe-area-inset-bottom),1rem)]">
             <button
               type="button"
@@ -448,8 +450,8 @@ export const GroceryScreen = (): ReactElement => {
               Remove
             </button>
           </div>
-        </DrawerContent>
-      </Drawer>
+        </ResponsiveDialogContent>
+      </ResponsiveDialog>
     </main>
   );
 };

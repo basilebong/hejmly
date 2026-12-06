@@ -43,7 +43,12 @@ import { match } from "ts-pattern";
 import * as v from "valibot";
 
 import { BottomNav } from "@/components/BottomNav";
-import { Drawer, DrawerContent, DrawerDescription, DrawerTitle } from "@/components/ui/drawer";
+import {
+  ResponsiveDialog,
+  ResponsiveDialogContent,
+  ResponsiveDialogDescription,
+  ResponsiveDialogTitle,
+} from "@/components/ui/responsive-dialog";
 import { cn } from "@/lib/cn";
 import { createItem } from "@/lib/grocery-api";
 import { deleteRecipe, fetchRecipe } from "@/lib/recipes-api";
@@ -132,20 +137,20 @@ const AddToGroceryDrawer = ({
   });
 
   return (
-    <Drawer
+    <ResponsiveDialog
       open={open}
       onOpenChange={(next) => {
         if (!next && add.isPending) return;
         onOpenChange(next);
       }}
     >
-      <DrawerContent className="rounded-t-3xl bg-white">
-        <DrawerTitle className="px-5 pt-2 text-lg font-semibold text-slate-900">
+      <ResponsiveDialogContent>
+        <ResponsiveDialogTitle className="px-5 pt-2 text-lg font-semibold text-slate-900">
           Add to grocery
-        </DrawerTitle>
-        <DrawerDescription className="px-5 pt-0.5 text-sm text-slate-500">
+        </ResponsiveDialogTitle>
+        <ResponsiveDialogDescription className="px-5 pt-0.5 text-sm text-slate-500">
           Untick anything you already have at home.
-        </DrawerDescription>
+        </ResponsiveDialogDescription>
         <div className="flex max-h-[60dvh] flex-col overflow-y-auto px-5 pt-2">
           <div className="divide-y divide-slate-100">
             {recipe.ingredients.map((ingredient) => (
@@ -173,8 +178,8 @@ const AddToGroceryDrawer = ({
               : `Add ${chosen.length} item${chosen.length === 1 ? "" : "s"} to Grocery`}
           </button>
         </div>
-      </DrawerContent>
-    </Drawer>
+      </ResponsiveDialogContent>
+    </ResponsiveDialog>
   );
 };
 
@@ -505,23 +510,20 @@ const ReadView = ({
       <BottomNav active="recipes" />
       <AddToGroceryDrawer recipe={recipe} open={drawerOpen} onOpenChange={setDrawerOpen} />
 
-      <Drawer
+      <ResponsiveDialog
         open={confirmDelete}
         onOpenChange={(open) => {
           if (!open && remove.isPending) return;
           setConfirmDelete(open);
         }}
       >
-        <DrawerContent
-          className="rounded-t-3xl bg-white"
-          onOpenAutoFocus={(e) => e.preventDefault()}
-        >
-          <DrawerTitle className="px-5 pt-2 text-lg font-semibold text-slate-900">
+        <ResponsiveDialogContent onOpenAutoFocus={(e) => e.preventDefault()}>
+          <ResponsiveDialogTitle className="px-5 pt-2 text-lg font-semibold text-slate-900">
             Delete {recipe.title}?
-          </DrawerTitle>
-          <DrawerDescription className="px-5 pt-1 text-sm text-slate-600">
+          </ResponsiveDialogTitle>
+          <ResponsiveDialogDescription className="px-5 pt-1 text-sm text-slate-600">
             This can't be undone — the recipe will be gone for everyone in the household.
-          </DrawerDescription>
+          </ResponsiveDialogDescription>
           <div className="flex flex-col gap-2.5 px-5 pt-5 pb-[max(env(safe-area-inset-bottom),1rem)]">
             <button
               type="button"
@@ -539,8 +541,8 @@ const ReadView = ({
               {remove.isPending ? "Deleting…" : "Delete"}
             </button>
           </div>
-        </DrawerContent>
-      </Drawer>
+        </ResponsiveDialogContent>
+      </ResponsiveDialog>
     </Shell>
   );
 };
