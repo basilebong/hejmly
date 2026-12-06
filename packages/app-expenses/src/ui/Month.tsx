@@ -286,7 +286,7 @@ export const Fab = ({
     onClick={onClick}
     aria-label={label}
     aria-haspopup="dialog"
-    className="fixed right-4 bottom-[calc(env(safe-area-inset-bottom)+6rem)] flex size-14 items-center justify-center rounded-full bg-slate-900 text-white shadow-lg shadow-slate-900/25 transition outline-none focus-visible:ring-2 focus-visible:ring-slate-900 focus-visible:ring-offset-2 active:scale-95 motion-reduce:active:scale-100"
+    className="absolute right-4 bottom-4 flex size-14 items-center justify-center rounded-full bg-slate-900 text-white shadow-lg shadow-slate-900/25 transition outline-none focus-visible:ring-2 focus-visible:ring-slate-900 focus-visible:ring-offset-2 active:scale-95 motion-reduce:active:scale-100"
   >
     <PlusIcon size={22} weight="bold" />
   </button>

@@ -23,7 +23,7 @@ import { type ReactElement, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { match } from "ts-pattern";
 
-import { BottomNav } from "@/components/BottomNav";
+import { AppFrame } from "@/components/AppFrame";
 import {
   ResponsiveDialog,
   ResponsiveDialogContent,
@@ -319,16 +319,15 @@ export const GroceryScreen = (): ReactElement => {
 
   if (items.isPending) {
     return (
-      <main className="flex h-dvh flex-col overflow-hidden bg-slate-50">
+      <AppFrame destination="grocery">
         <ListSkeleton />
-        <BottomNav active="grocery" />
-      </main>
+      </AppFrame>
     );
   }
 
   if (items.isError) {
     return (
-      <main className="flex h-dvh flex-col overflow-hidden bg-slate-50">
+      <AppFrame destination="grocery">
         <div className="flex flex-1 flex-col items-center justify-center gap-4 px-8 text-center">
           <WarningCircleIcon size={40} weight="fill" className="text-slate-300" />
           <div>
@@ -343,8 +342,7 @@ export const GroceryScreen = (): ReactElement => {
             Try again
           </button>
         </div>
-        <BottomNav active="grocery" />
-      </main>
+      </AppFrame>
     );
   }
 
@@ -358,7 +356,7 @@ export const GroceryScreen = (): ReactElement => {
     .exhaustive();
 
   return (
-    <main className="flex h-dvh flex-col overflow-hidden bg-slate-50">
+    <AppFrame destination="grocery">
       <TopBar count={counts.total} doneCount={counts.done} queuedCount={counts.queued} />
       {visibleItems.length === 0 ? (
         <EmptyState />
@@ -373,7 +371,6 @@ export const GroceryScreen = (): ReactElement => {
         />
       )}
       <Fab onClick={() => setDrawer({ kind: "add" })} />
-      <BottomNav active="grocery" />
 
       <ResponsiveDialog
         open={drawer.kind === "add"}
@@ -452,6 +449,6 @@ export const GroceryScreen = (): ReactElement => {
           </div>
         </ResponsiveDialogContent>
       </ResponsiveDialog>
-    </main>
+    </AppFrame>
   );
 };

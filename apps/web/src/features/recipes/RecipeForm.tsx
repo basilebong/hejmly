@@ -8,6 +8,7 @@ import { MinusIcon, PlusIcon, TimerIcon, XIcon } from "@phosphor-icons/react";
 import { type ReactElement, type ReactNode, useEffect, useState } from "react";
 import { toast } from "sonner";
 
+import { FocusFrame } from "@/components/AppFrame";
 import { cn } from "@/lib/cn";
 
 const ACCENT = "#ff6b35";
@@ -272,7 +273,7 @@ export const RecipeForm = ({
   };
 
   return (
-    <main className="flex h-dvh flex-col overflow-hidden bg-slate-50">
+    <FocusFrame>
       <header className="flex h-12 shrink-0 items-center justify-between border-b border-slate-100 bg-white px-3 pt-[env(safe-area-inset-top)]">
         {cancelSlot}
         <div className="text-[15px] font-semibold text-slate-900">{heading}</div>
@@ -510,6 +511,6 @@ export const RecipeForm = ({
           {pending ? "Saving…" : submitLabel}
         </button>
       </div>
-    </main>
+    </FocusFrame>
   );
 };

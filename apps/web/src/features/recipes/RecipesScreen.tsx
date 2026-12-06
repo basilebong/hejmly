@@ -5,7 +5,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { type ReactElement, useMemo, useState } from "react";
 
-import { BottomNav } from "@/components/BottomNav";
+import { AppFrame } from "@/components/AppFrame";
 import { fetchRecipes, recipeImageUrl } from "@/lib/recipes-api";
 
 const RECIPES_QUERY_KEY = ["recipes", "list"] as const;
@@ -16,7 +16,7 @@ const NewRecipeFab = (): ReactElement => (
   <Link
     to="/recipes/new"
     aria-label="New recipe"
-    className="fixed right-4 bottom-[calc(env(safe-area-inset-bottom)+6rem)] flex size-14 items-center justify-center rounded-full bg-slate-900 text-white shadow-lg shadow-slate-900/25 transition active:scale-95"
+    className="absolute right-4 bottom-4 flex size-14 items-center justify-center rounded-full bg-slate-900 text-white shadow-lg shadow-slate-900/25 transition active:scale-95"
   >
     <PlusIcon size={22} weight="bold" />
   </Link>
@@ -32,7 +32,7 @@ export const RecipesScreen = (): ReactElement => {
 
   if (recipes.isPending) {
     return (
-      <main className="flex h-dvh flex-col overflow-hidden bg-slate-50">
+      <AppFrame destination="recipes">
         <header className="shrink-0 bg-white px-5 pt-[max(env(safe-area-inset-top),0.5rem)] pb-3">
           <h1 className="text-2xl font-semibold tracking-tight text-slate-900">Recipes</h1>
         </header>
@@ -47,14 +47,13 @@ export const RecipesScreen = (): ReactElement => {
             </div>
           ))}
         </div>
-        <BottomNav active="recipes" />
-      </main>
+      </AppFrame>
     );
   }
 
   if (recipes.isError) {
     return (
-      <main className="flex h-dvh flex-col overflow-hidden bg-slate-50">
+      <AppFrame destination="recipes">
         <div className="flex flex-1 flex-col items-center justify-center gap-4 px-8 text-center">
           <WarningCircleIcon size={40} weight="fill" className="text-slate-300" />
           <div>
@@ -69,13 +68,12 @@ export const RecipesScreen = (): ReactElement => {
             Try again
           </button>
         </div>
-        <BottomNav active="recipes" />
-      </main>
+      </AppFrame>
     );
   }
 
   return (
-    <main className="flex h-dvh flex-col overflow-hidden bg-slate-50">
+    <AppFrame destination="recipes">
       <header className="shrink-0 bg-white px-5 pt-[max(env(safe-area-inset-top),0.5rem)] pb-2">
         <h1 className="text-2xl font-semibold tracking-tight text-slate-900">Recipes</h1>
         <p className="mt-0.5 text-sm text-slate-500 tabular-nums">
@@ -120,7 +118,7 @@ export const RecipesScreen = (): ReactElement => {
           </div>
         </div>
       ) : (
-        <div className="flex-1 overflow-y-auto bg-white px-5">
+        <div className="flex-1 overflow-y-auto bg-white px-5 pb-24">
           {visible.length === 0 ? (
             <p className="pt-10 text-center text-sm text-slate-500">
               No {filter === "all" ? "" : `${filter.toLowerCase()} `}recipes yet.
@@ -146,7 +144,6 @@ export const RecipesScreen = (): ReactElement => {
       )}
 
       <NewRecipeFab />
-      <BottomNav active="recipes" />
-    </main>
+    </AppFrame>
   );
 };

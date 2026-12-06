@@ -12,7 +12,7 @@ export const Fab = ({ onClick, label, ref }: FabProps): ReactElement => (
     ref={ref}
     type="button"
     onClick={onClick}
-    className="fixed right-4 bottom-[calc(env(safe-area-inset-bottom)+6rem)] flex size-14 items-center justify-center rounded-full bg-slate-900 text-white shadow-lg shadow-slate-900/25 transition active:scale-95"
+    className="absolute right-4 bottom-4 flex size-14 items-center justify-center rounded-full bg-slate-900 text-white shadow-lg shadow-slate-900/25 transition active:scale-95"
     aria-label={label}
   >
     <PlusIcon size={22} weight="bold" />

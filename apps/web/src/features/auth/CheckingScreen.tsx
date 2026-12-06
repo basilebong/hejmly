@@ -3,6 +3,7 @@ import { useEffect } from "react";
 
 import { useSession } from "@/lib/auth-client";
 
+import { AuthFrame } from "./atoms/AuthFrame";
 import { Spinner } from "./atoms/Spinner";
 
 type Identity = {
@@ -54,18 +55,18 @@ export const CheckingScreen = (): React.ReactElement => {
 
   if (session.isPending || user === undefined) {
     return (
-      <main className="flex min-h-dvh flex-col bg-slate-50 pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]">
+      <AuthFrame>
         <div className="-mt-12 flex flex-1 items-center justify-center">
           <Spinner size={24} color="#0f172a" />
         </div>
-      </main>
+      </AuthFrame>
     );
   }
 
   const identity = deriveIdentity(user.name, user.email);
 
   return (
-    <main className="flex min-h-dvh flex-col bg-slate-50 pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]">
+    <AuthFrame>
       <div className="-mt-12 flex flex-1 flex-col items-center justify-center px-8">
         <div className="grid size-20 place-items-center rounded-full bg-gradient-to-br from-amber-300 to-rose-400 text-[28px] font-semibold text-white shadow-md shadow-rose-400/20">
           {identity.initial}
@@ -78,6 +79,6 @@ export const CheckingScreen = (): React.ReactElement => {
           Unlocking the house…
         </div>
       </div>
-    </main>
+    </AuthFrame>
   );
 };

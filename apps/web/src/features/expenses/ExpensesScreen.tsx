@@ -23,7 +23,7 @@ import { Link } from "@tanstack/react-router";
 import { type ReactElement, useId, useRef, useState } from "react";
 import { toast } from "sonner";
 
-import { BottomNav } from "@/components/BottomNav";
+import { AppFrame } from "@/components/AppFrame";
 import { ConfirmDrawer } from "@/components/ConfirmDrawer";
 import { ExpensesApiError } from "@/lib/expenses-api";
 import { overviewQuery } from "./cache.ts";
@@ -46,13 +46,6 @@ type Open =
   | { kind: "settle" }
   | { kind: "history" }
   | { kind: "forget" };
-
-const Shell = ({ children }: { children: React.ReactNode }): ReactElement => (
-  <main className="flex h-dvh flex-col overflow-hidden bg-slate-50">
-    {children}
-    <BottomNav active="apps" />
-  </main>
-);
 
 const ImportLink = ({ label }: { label: string }): ReactElement => (
   <Link to="/expenses/import" className={dockPrimaryClass}>
@@ -83,7 +76,7 @@ export const ExpensesScreen = (): ReactElement => {
 
   if (overview.isPending) {
     return (
-      <Shell>
+      <AppFrame destination="expenses">
         <ExpensesSkeleton />
         <ExpensesDock
           showSettle={false}
@@ -93,7 +86,7 @@ export const ExpensesScreen = (): ReactElement => {
           onSettleUp={() => {}}
           onAdd={() => openFrom({ kind: "expense", target: { kind: "add", date: today } })}
         />
-      </Shell>
+      </AppFrame>
     );
   }
 
@@ -102,7 +95,7 @@ export const ExpensesScreen = (): ReactElement => {
       overview.error instanceof ExpensesApiError ? overview.error.kind : null,
     );
     return (
-      <Shell>
+      <AppFrame destination="expenses">
         <div className="flex flex-1 flex-col items-center justify-center gap-4 px-8 text-center">
           <WarningCircleIcon
             size={40}
@@ -124,7 +117,7 @@ export const ExpensesScreen = (): ReactElement => {
             </button>
           )}
         </div>
-      </Shell>
+      </AppFrame>
     );
   }
 
@@ -136,7 +129,7 @@ export const ExpensesScreen = (): ReactElement => {
   const currentYear = today.slice(0, 4);
 
   return (
-    <Shell>
+    <AppFrame destination="expenses">
       <ExpensesTopBar
         partnerName={partnerOf(data).name}
         onShowHistory={() => openFrom({ kind: "history" })}
@@ -243,6 +236,6 @@ export const ExpensesScreen = (): ReactElement => {
         onClose={close}
         onClosed={restoreFocus}
       />
-    </Shell>
+    </AppFrame>
   );
 };

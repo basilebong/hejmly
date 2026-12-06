@@ -97,7 +97,7 @@ export const ImportBar = ({
   buttonRef,
 }: ImportBarProps): ReactElement => (
   <div className="shrink-0 border-t border-slate-100 bg-white px-5 pt-3 pb-[max(env(safe-area-inset-bottom),1rem)]">
-    <div className="sm:mx-auto sm:max-w-xl md:flex md:max-w-3xl md:items-center md:justify-end md:gap-4">
+    <div className="md:flex md:items-center md:justify-end md:gap-4">
       {message !== null && (
         <p role="alert" className="mb-2 text-center text-[13px] text-rose-700 md:mb-0">
           {message}

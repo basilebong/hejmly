@@ -2,7 +2,7 @@ import { Link } from "@tanstack/react-router";
 import type { ReactElement } from "react";
 import { match } from "ts-pattern";
 
-import { BottomNav } from "@/components/BottomNav";
+import { AppFrame } from "@/components/AppFrame";
 import { cn } from "@/lib/cn";
 import { APP_CATALOG, type AppEntry } from "./catalog.ts";
 
@@ -44,18 +44,17 @@ const AppTile = ({ entry }: { entry: AppEntry }): ReactElement => {
 };
 
 export const AppsScreen = (): ReactElement => (
-  <main className="flex h-dvh flex-col overflow-hidden bg-slate-50">
+  <AppFrame destination="apps">
     <header className="shrink-0 bg-white px-5 pt-[max(env(safe-area-inset-top),0.5rem)] pb-3">
       <h1 className="text-2xl font-semibold tracking-tight text-slate-900">Apps</h1>
       <p className="mt-0.5 text-sm text-slate-500">Everything in your home, one tap away</p>
     </header>
     <div className="flex-1 overflow-y-auto px-5 pt-5">
-      <div className="grid grid-cols-3 gap-3">
+      <div className="grid grid-cols-3 gap-3 sm:grid-cols-4 md:grid-cols-6">
         {APP_CATALOG.map((entry) => (
           <AppTile key={entry.id} entry={entry} />
         ))}
       </div>
     </div>
-    <BottomNav active="apps" />
-  </main>
+  </AppFrame>
 );

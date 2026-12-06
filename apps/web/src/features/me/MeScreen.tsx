@@ -4,7 +4,7 @@ import { useRouter } from "@tanstack/react-router";
 import { type ReactElement, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
-import { BottomNav } from "@/components/BottomNav";
+import { AppFrame } from "@/components/AppFrame";
 import { signOut, useSession } from "@/lib/auth-client";
 import { fetchAssistants, revokeAssistant } from "@/lib/me-api";
 import { AssistantsSection } from "./atoms/AssistantsSection";
@@ -122,7 +122,7 @@ export const MeScreen = (): ReactElement => {
   );
 
   return (
-    <main className="flex min-h-dvh flex-col bg-slate-50">
+    <AppFrame destination="me">
       <MeTopBar />
       <div className="flex-1 overflow-y-auto">
         <IdentityRow
@@ -143,7 +143,6 @@ export const MeScreen = (): ReactElement => {
       <div className="shrink-0 border-t border-slate-100 bg-slate-50 px-5 pt-2 pb-[max(env(safe-area-inset-bottom),1rem)]">
         <SignOutButton loading={signingOut} onClick={() => void handleSignOut()} />
       </div>
-      <BottomNav active="apps" />
-    </main>
+    </AppFrame>
   );
 };

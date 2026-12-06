@@ -4,6 +4,7 @@ import { useRouter } from "@tanstack/react-router";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/cn";
 
+import { AuthFrame } from "./atoms/AuthFrame";
 import { Wordmark } from "./atoms/Wordmark";
 
 type Member = {
@@ -33,7 +34,7 @@ export const FirstArrivalScreen = (): React.ReactElement => {
   };
 
   return (
-    <main className="flex min-h-dvh flex-col bg-slate-50 pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]">
+    <AuthFrame>
       <div className="flex flex-1 flex-col px-6 pt-16 pb-10">
         <div className="flex flex-col items-start">
           <Wordmark />
@@ -74,6 +75,6 @@ export const FirstArrivalScreen = (): React.ReactElement => {
           <ArrowRightIcon size={16} weight="bold" />
         </Button>
       </div>
-    </main>
+    </AuthFrame>
   );
 };

@@ -42,7 +42,7 @@ import { toast } from "sonner";
 import { match } from "ts-pattern";
 import * as v from "valibot";
 
-import { BottomNav } from "@/components/BottomNav";
+import { AppFrame, FocusFrame } from "@/components/AppFrame";
 import {
   ResponsiveDialog,
   ResponsiveDialogContent,
@@ -66,10 +66,6 @@ const toGroceryInput = (ingredient: Ingredient): CreateItemInput => {
     : { name: ingredient.name };
 };
 
-const Shell = ({ children }: { children: ReactElement | ReactElement[] }): ReactElement => (
-  <main className="relative flex h-dvh flex-col overflow-hidden bg-slate-50">{children}</main>
-);
-
 const Hero = ({ recipe, className }: { recipe: Recipe; className: string }): ReactElement =>
   recipe.image === null ? (
     <PhotoPlaceholder className={className} />
@@ -78,7 +74,7 @@ const Hero = ({ recipe, className }: { recipe: Recipe; className: string }): Rea
   );
 
 const NotFound = (): ReactElement => (
-  <Shell>
+  <AppFrame destination="recipes">
     <div className="flex flex-1 flex-col items-center justify-center gap-4 px-8 text-center">
       <CookingPotIcon size={40} weight="duotone" className="text-slate-300" />
       <div>
@@ -92,8 +88,7 @@ const NotFound = (): ReactElement => (
         Back to recipes
       </Link>
     </div>
-    <BottomNav active="recipes" />
-  </Shell>
+  </AppFrame>
 );
 
 const AddToGroceryDrawer = ({
@@ -219,7 +214,7 @@ const CookView = ({
   const isLast = stepIndex === total - 1;
 
   return (
-    <main className="relative flex h-dvh flex-col overflow-hidden bg-white">
+    <FocusFrame className="bg-white">
       <div className="flex h-12 shrink-0 items-center justify-between px-3 pt-[env(safe-area-inset-top)]">
         <button
           type="button"
@@ -248,7 +243,7 @@ const CookView = ({
       </div>
 
       <div className="flex-1 overflow-y-auto px-6">
-        <div className="flex min-h-full flex-col justify-center py-6">
+        <div className="mx-auto flex min-h-full w-full max-w-prose flex-col justify-center py-6">
           {step.concurrent && (
             <div className="mb-3 flex items-center gap-2 text-[11px] font-semibold tracking-[0.14em] text-slate-400 uppercase">
               <ArrowsSplitIcon size={13} weight="bold" /> Meanwhile
@@ -304,7 +299,7 @@ const CookView = ({
           )}
         </button>
       </div>
-    </main>
+    </FocusFrame>
   );
 };
 
@@ -327,7 +322,7 @@ const MethodView = ({
   onCook: () => void;
   onExport: () => void;
 }): ReactElement => (
-  <Shell>
+  <AppFrame destination="recipes">
     <div className="flex h-12 shrink-0 items-center justify-between border-b border-slate-100 bg-white px-3 pt-[env(safe-area-inset-top)]">
       <button
         type="button"
@@ -378,8 +373,7 @@ const MethodView = ({
         Cook mode
       </button>
     </div>
-    <BottomNav active="recipes" />
-  </Shell>
+  </AppFrame>
 );
 
 const ReadView = ({
@@ -407,7 +401,7 @@ const ReadView = ({
   });
 
   return (
-    <Shell>
+    <AppFrame destination="recipes">
       <div className="shrink-0 bg-white">
         <div className="flex h-12 items-center justify-between px-2 pt-[env(safe-area-inset-top)]">
           <Link
@@ -507,7 +501,6 @@ const ReadView = ({
         </button>
       </div>
 
-      <BottomNav active="recipes" />
       <AddToGroceryDrawer recipe={recipe} open={drawerOpen} onOpenChange={setDrawerOpen} />
 
       <ResponsiveDialog
@@ -543,7 +536,7 @@ const ReadView = ({
           </div>
         </ResponsiveDialogContent>
       </ResponsiveDialog>
-    </Shell>
+    </AppFrame>
   );
 };
 
@@ -603,7 +596,7 @@ export const RecipeDetailScreen = ({ recipeId }: { recipeId: string }): ReactEle
 
   if (recipe.isPending) {
     return (
-      <Shell>
+      <AppFrame destination="recipes">
         <div className="shrink-0 bg-white px-5 pt-[calc(env(safe-area-inset-top)+3rem)]">
           <div className="h-40 w-full animate-pulse rounded-2xl bg-slate-100" />
         </div>
@@ -612,8 +605,7 @@ export const RecipeDetailScreen = ({ recipeId }: { recipeId: string }): ReactEle
           <div className="h-4 w-full animate-pulse rounded bg-slate-100" />
           <div className="h-4 w-1/2 animate-pulse rounded bg-slate-100" />
         </div>
-        <BottomNav active="recipes" />
-      </Shell>
+      </AppFrame>
     );
   }
 
@@ -621,7 +613,7 @@ export const RecipeDetailScreen = ({ recipeId }: { recipeId: string }): ReactEle
     const message = recipe.error instanceof Error ? recipe.error.message : "";
     if (message.includes("404") || message.includes("not_found")) return <NotFound />;
     return (
-      <Shell>
+      <AppFrame destination="recipes">
         <div className="flex flex-1 flex-col items-center justify-center gap-4 px-8 text-center">
           <WarningCircleIcon size={40} weight="fill" className="text-slate-300" />
           <div>
@@ -636,8 +628,7 @@ export const RecipeDetailScreen = ({ recipeId }: { recipeId: string }): ReactEle
             Try again
           </button>
         </div>
-        <BottomNav active="recipes" />
-      </Shell>
+      </AppFrame>
     );
   }
 

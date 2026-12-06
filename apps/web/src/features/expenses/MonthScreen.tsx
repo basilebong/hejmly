@@ -17,22 +17,15 @@ import {
 import { ArrowLeftIcon, ReceiptIcon, WarningCircleIcon } from "@phosphor-icons/react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { type ReactElement, type ReactNode, useRef, useState } from "react";
+import { type ReactElement, useRef, useState } from "react";
 import * as v from "valibot";
 
-import { BottomNav } from "@/components/BottomNav";
+import { AppFrame } from "@/components/AppFrame";
 import { ExpensesApiError } from "@/lib/expenses-api";
 import { monthQuery } from "./cache.ts";
 import { ExpenseDrawer, type ExpenseTarget, SalaryDrawer } from "./drawers.tsx";
 import { useExpensesCacheEnv } from "./env.ts";
 import { useToday } from "./use-today.ts";
-
-const Shell = ({ children }: { children: ReactNode }): ReactElement => (
-  <main className="flex h-dvh flex-col overflow-hidden bg-slate-50">
-    {children}
-    <BottomNav active="apps" />
-  </main>
-);
 
 const BackLink = (): ReactElement => (
   <Link
@@ -53,7 +46,7 @@ const Problem = ({
   hint: string;
   onRetry: (() => void) | null;
 }): ReactElement => (
-  <Shell>
+  <AppFrame destination="expenses">
     <div className="flex h-12 shrink-0 items-center bg-white px-2 pt-[env(safe-area-inset-top)]">
       <BackLink />
     </div>
@@ -73,7 +66,7 @@ const Problem = ({
         </button>
       )}
     </div>
-  </Shell>
+  </AppFrame>
 );
 
 export const MonthScreen = ({ month }: { month: string }): ReactElement => {
@@ -114,9 +107,9 @@ const MonthDetailScreen = ({ month }: { month: Month }): ReactElement => {
 
   if (detail.isPending) {
     return (
-      <Shell>
+      <AppFrame destination="expenses">
         <MonthSkeleton />
-      </Shell>
+      </AppFrame>
     );
   }
   if (detail.data === undefined) {
@@ -139,7 +132,7 @@ const MonthDetailScreen = ({ month }: { month: Month }): ReactElement => {
     .filter((s) => s.rows.length > 0);
 
   return (
-    <Shell>
+    <AppFrame destination="expenses">
       <MonthHeader detail={data} backLink={<BackLink />} />
       <div className="flex-1 overflow-y-auto pb-24">
         <SalaryCard detail={data} onEdit={(e) => openFrom(e.currentTarget, { kind: "salary" })} />
@@ -203,6 +196,6 @@ const MonthDetailScreen = ({ month }: { month: Month }): ReactElement => {
         onClose={close}
         onClosed={restoreFocus}
       />
-    </Shell>
+    </AppFrame>
   );
 };

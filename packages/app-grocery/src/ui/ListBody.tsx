@@ -32,7 +32,7 @@ export const ListBody = ({
   });
 
   return (
-    <div className="flex-1 overflow-y-auto bg-white">
+    <div className="flex-1 overflow-y-auto bg-white pb-24">
       <ul aria-label="To buy" className="divide-y divide-slate-100">
         {active.map((it) => (
           <ItemRow key={it.id} {...rowProps(it)} />

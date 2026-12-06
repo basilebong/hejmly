@@ -236,7 +236,7 @@ export const ColumnsStep = ({
   return (
     <>
       <div className="min-h-0 flex-1 overflow-y-auto pb-6">
-        <div className="sm:mx-auto sm:max-w-xl">
+        <div>
           <ParsePreview
             count={preview.read}
             sample={preview.sample}

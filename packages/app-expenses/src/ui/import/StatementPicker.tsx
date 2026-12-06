@@ -242,7 +242,7 @@ export const StatementPicker = ({
   return (
     <>
       <div className="shrink-0 space-y-2 border-b border-slate-100 bg-white px-5 pb-3">
-        <div className="space-y-2 sm:mx-auto sm:max-w-xl md:max-w-3xl">
+        <div className="space-y-2">
           <label className="relative block">
             <span className="sr-only">Search rows</span>
             <MagnifyingGlassIcon
@@ -299,7 +299,7 @@ export const StatementPicker = ({
         inert={busy}
         className="min-h-0 flex-1 overflow-y-auto overscroll-contain"
       >
-        <div className="sm:mx-auto sm:max-w-xl md:max-w-3xl">
+        <div>
           {groups.length === 0 && (
             <p className="px-5 py-10 text-center text-sm text-slate-600">
               No rows match “{query.trim()}”.
