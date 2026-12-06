@@ -6,8 +6,8 @@ import { BottomNav } from "@/components/BottomNav";
 import {
   BOTTOM_TAB,
   type NavDestination,
+  type NavEntry,
   SIDE_NAV,
-  type SideNavEntry,
   type SideNavId,
   sideNavCurrent,
 } from "@/components/nav";
@@ -23,7 +23,7 @@ const SideNavLink = ({
   entry,
   current,
 }: {
-  entry: SideNavEntry;
+  entry: NavEntry;
   current: SideNavId | null;
 }): ReactElement => {
   const { id, to, label, icon: Icon } = entry;
@@ -48,7 +48,7 @@ const SideNavLink = ({
 const SideNav = ({ current }: { current: SideNavId | null }): ReactElement => (
   <nav
     aria-label="Primary"
-    className="hidden w-60 shrink-0 flex-col border-r border-slate-200 bg-white px-3 pt-5 pb-4 lg:flex"
+    className="hidden w-60 shrink-0 flex-col border-r border-slate-200 bg-white px-3 pt-[max(env(safe-area-inset-top),1.25rem)] pb-[max(env(safe-area-inset-bottom),1rem)] lg:flex"
   >
     <div className="px-3 pb-6">
       <Wordmark size="sm" />
@@ -103,6 +103,7 @@ export const AppFrame = ({
 
 export const FocusFrame = ({ className, children }: FrameProps): ReactElement => (
   <div className="flex h-dvh">
+    <div aria-hidden="true" className="hidden w-60 shrink-0 lg:block" />
     <Column>
       <Main className={className}>{children}</Main>
     </Column>

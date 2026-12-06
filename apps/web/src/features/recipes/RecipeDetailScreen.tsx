@@ -37,7 +37,7 @@ import {
 } from "@phosphor-icons/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { type ReactElement, useEffect, useState } from "react";
+import { type ReactElement, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { match } from "ts-pattern";
 import * as v from "valibot";
@@ -389,6 +389,7 @@ const ReadView = ({
   const navigate = useNavigate();
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const deleteCancelRef = useRef<HTMLButtonElement | null>(null);
 
   const remove = useMutation({
     mutationFn: () => deleteRecipe(recipe.id),
@@ -510,7 +511,12 @@ const ReadView = ({
           setConfirmDelete(open);
         }}
       >
-        <ResponsiveDialogContent onOpenAutoFocus={(e) => e.preventDefault()}>
+        <ResponsiveDialogContent
+          onOpenAutoFocus={(e) => {
+            e.preventDefault();
+            deleteCancelRef.current?.focus();
+          }}
+        >
           <ResponsiveDialogTitle className="px-5 pt-2 text-lg font-semibold text-slate-900">
             Delete {recipe.title}?
           </ResponsiveDialogTitle>
@@ -519,6 +525,7 @@ const ReadView = ({
           </ResponsiveDialogDescription>
           <div className="flex flex-col gap-2.5 px-5 pt-5 pb-[max(env(safe-area-inset-bottom),1rem)]">
             <button
+              ref={deleteCancelRef}
               type="button"
               onClick={() => setConfirmDelete(false)}
               className="flex min-h-12 w-full items-center justify-center rounded-2xl bg-slate-100 text-base font-medium text-slate-900 transition active:scale-[0.98]"

@@ -1,12 +1,11 @@
-import { type ComponentProps, createContext, type ReactNode, useContext } from "react";
+import { type ComponentProps, createContext, type ReactNode, useContext, useState } from "react";
 
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Drawer, DrawerContent, DrawerDescription, DrawerTitle } from "@/components/ui/drawer";
 import { SM_UP, useMediaQuery } from "@/hooks/useMediaQuery";
 import { cn } from "@/lib/cn";
-import { preventAutoFocusAfter } from "@/lib/open-auto-focus";
-
-type Surface = "drawer" | "dialog";
+import { nextSurface, type Surface, type SurfaceState } from "@/lib/dialog-surface";
+import { focusInsideOnOpen } from "@/lib/open-auto-focus";
 
 const SurfaceContext = createContext<Surface>("drawer");
 
@@ -17,7 +16,13 @@ type ResponsiveDialogProps = {
 };
 
 function ResponsiveDialog({ open, onOpenChange, children }: ResponsiveDialogProps) {
-  const surface: Surface = useMediaQuery(SM_UP) ? "dialog" : "drawer";
+  const smUp = useMediaQuery(SM_UP);
+  const [shown, setShown] = useState<SurfaceState>(() =>
+    nextSurface({ surface: "drawer", open: false }, open, smUp),
+  );
+  const next = nextSurface(shown, open, smUp);
+  if (next.surface !== shown.surface || next.open !== shown.open) setShown(next);
+  const surface = next.surface;
   return (
     <SurfaceContext value={surface}>
       {surface === "dialog" ? (
@@ -33,6 +38,9 @@ function ResponsiveDialog({ open, onOpenChange, children }: ResponsiveDialogProp
   );
 }
 
+const contentOf = (event: Event): HTMLElement | null =>
+  event.currentTarget instanceof HTMLElement ? event.currentTarget : null;
+
 type ResponsiveDialogContentProps = ComponentProps<typeof DialogContent> & {
   drawerClassName?: string;
 };
@@ -44,24 +52,24 @@ function ResponsiveDialogContent({
   ...props
 }: ResponsiveDialogContentProps) {
   const surface = useContext(SurfaceContext);
+  // Vaul's Drawer.Content always prevents Radix's open auto-focus unless the Root sets
+  // `autoFocus` (vaul 1.1.2, dist/index.mjs Content.onOpenAutoFocus); the Dialog does the same
+  // so focus starts in the same place on both surfaces. With the default prevented, Radix's
+  // FocusScope never moves focus in, and its trap then has nothing to return to, so Tab walks
+  // the page behind (@radix-ui/react-focus-scope 1.3.1, dist/index.mjs:52-58). The content is
+  // the FocusScope container, which carries tabIndex -1 (same file, :147), so it can take focus.
+  const openAutoFocus = focusInsideOnOpen(onOpenAutoFocus, contentOf);
   if (surface === "drawer") {
     return (
       <DrawerContent
-        className={cn("rounded-t-3xl bg-white", drawerClassName, className)}
-        onOpenAutoFocus={onOpenAutoFocus}
+        className={cn("rounded-t-3xl bg-white outline-none", drawerClassName, className)}
+        onOpenAutoFocus={openAutoFocus}
         {...props}
       />
     );
   }
   return (
-    <DialogContent
-      className={cn("pt-6", className)}
-      // Vaul's Drawer.Content always prevents Radix's open auto-focus unless the Root sets
-      // `autoFocus` (vaul 1.1.2, dist/index.mjs Content.onOpenAutoFocus). Doing the same here
-      // makes focus start in the same place on both surfaces.
-      onOpenAutoFocus={preventAutoFocusAfter(onOpenAutoFocus)}
-      {...props}
-    />
+    <DialogContent className={cn("pt-6", className)} onOpenAutoFocus={openAutoFocus} {...props} />
   );
 }
 

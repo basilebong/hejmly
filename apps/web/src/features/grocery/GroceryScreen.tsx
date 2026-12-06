@@ -258,6 +258,7 @@ export const GroceryScreen = (): ReactElement => {
   }, [visibleItems, pending]);
 
   const wasOnline = useRef(online);
+  const removeCancelRef = useRef<HTMLButtonElement | null>(null);
   useEffect(() => {
     if (online && !wasOnline.current) {
       void qc.invalidateQueries({ queryKey: ITEMS_QUERY_KEY });
@@ -424,7 +425,12 @@ export const GroceryScreen = (): ReactElement => {
           if (!open) setDrawer(DRAWER_NONE);
         }}
       >
-        <ResponsiveDialogContent onOpenAutoFocus={(e) => e.preventDefault()}>
+        <ResponsiveDialogContent
+          onOpenAutoFocus={(e) => {
+            e.preventDefault();
+            removeCancelRef.current?.focus();
+          }}
+        >
           <ResponsiveDialogTitle className="px-5 pt-2 text-lg font-semibold text-slate-900">
             Remove {removingItem?.name ?? "item"}?
           </ResponsiveDialogTitle>
@@ -433,6 +439,7 @@ export const GroceryScreen = (): ReactElement => {
           </ResponsiveDialogDescription>
           <div className="flex flex-col gap-2.5 px-5 pt-5 pb-[max(env(safe-area-inset-bottom),1rem)]">
             <button
+              ref={removeCancelRef}
               type="button"
               onClick={() => setDrawer(DRAWER_NONE)}
               className="flex min-h-12 w-full items-center justify-center rounded-2xl bg-slate-100 text-base font-medium text-slate-900 transition active:scale-[0.98]"

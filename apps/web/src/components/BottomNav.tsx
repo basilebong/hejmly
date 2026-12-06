@@ -1,29 +1,8 @@
-import {
-  BasketIcon,
-  CheckSquareIcon,
-  CookingPotIcon,
-  type Icon,
-  SquaresFourIcon,
-} from "@phosphor-icons/react";
 import { Link } from "@tanstack/react-router";
 import type { ReactElement } from "react";
 
-import type { NavTab } from "@/components/nav";
+import { BOTTOM_NAV, type NavTab } from "@/components/nav";
 import { cn } from "@/lib/cn";
-
-type NavEntry = {
-  id: NavTab;
-  to: "/grocery" | "/recipes" | "/todo" | "/apps";
-  icon: Icon;
-  label: string;
-};
-
-const ENTRIES: readonly NavEntry[] = [
-  { id: "grocery", to: "/grocery", icon: BasketIcon, label: "Grocery" },
-  { id: "recipes", to: "/recipes", icon: CookingPotIcon, label: "Recipes" },
-  { id: "todo", to: "/todo", icon: CheckSquareIcon, label: "Todo" },
-  { id: "apps", to: "/apps", icon: SquaresFourIcon, label: "Apps" },
-];
 
 type BottomNavProps = {
   active: NavTab;
@@ -35,7 +14,7 @@ export const BottomNav = ({ active, className }: BottomNavProps): ReactElement =
     className={cn("flex h-20 items-stretch border-t border-slate-100", className)}
     aria-label="Primary"
   >
-    {ENTRIES.map(({ id, to, icon: Icon, label }) => {
+    {BOTTOM_NAV.map(({ id, to, icon: Icon, label }) => {
       const on = id === active;
       return (
         <Link
