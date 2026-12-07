@@ -2,7 +2,7 @@ import {
   loadProblem,
   type Month,
   monthEntries,
-  monthOf,
+  monthNamer,
   partnerOf,
   salaryNudge,
   settleUpState,
@@ -19,6 +19,7 @@ import {
   ExpensesTopBar,
   MonthRowContent,
   MonthsHeading,
+  monthName,
   monthRowClass,
   monthRowLabel,
   settleUpReason,
@@ -122,9 +123,8 @@ export const ExpensesScreen = (): ReactElement => {
   const data = overview.data;
   const { ledger } = data;
   const nudge = salaryNudge(ledger, data);
-  const settle = settleUpState(ledger, monthOf(today));
+  const settle = settleUpState(ledger, data.currentMonth);
   const empty = ledger.months.length === 0 && ledger.archived.length === 0;
-  const currentYear = today.slice(0, 4);
   const entries = monthEntries(ledger);
   const blockedReasonShown = settle.notEnded.length + settle.waiting.length > 0;
   const dockSettle: DockSettle = empty
@@ -132,7 +132,6 @@ export const ExpensesScreen = (): ReactElement => {
     : settle.kind === "ready"
       ? {
           kind: "ready",
-          waiting: settle.waiting.length > 0,
           describedBy: nudge.kind === "none" ? null : nudgeId,
         }
       : { kind: "blocked", describedBy: blockedReasonShown ? settleReasonId : null };
@@ -149,6 +148,7 @@ export const ExpensesScreen = (): ReactElement => {
         <div className="flex-1 overflow-y-auto pb-4">
           <BalanceCard
             household={data}
+            currentMonth={data.currentMonth}
             ledger={ledger}
             settle={settle}
             nudge={nudge}
@@ -177,13 +177,13 @@ export const ExpensesScreen = (): ReactElement => {
                         <MonthRowContent
                           summary={entry.summary}
                           household={data}
-                          currentYear={currentYear}
+                          currentMonth={data.currentMonth}
                         />
                       ) : (
                         <ArchivedRowContent
                           archived={entry.archived}
                           household={data}
-                          currentYear={currentYear}
+                          currentMonth={data.currentMonth}
                         />
                       )}
                     </Link>
@@ -199,7 +199,7 @@ export const ExpensesScreen = (): ReactElement => {
         importAction={<ImportLink label={empty ? "Import statement" : "Import"} />}
         onSettleUp={() => {
           if (settle.kind === "nothing") {
-            toast.info(settleUpReason(settle));
+            toast.info(settleUpReason(settle, monthNamer(data.currentMonth, monthName)));
             return;
           }
           void overview.refetch();
@@ -211,6 +211,7 @@ export const ExpensesScreen = (): ReactElement => {
       <ExpenseDrawer
         env={env}
         household={data}
+        currentMonth={data.currentMonth}
         target={open.kind === "expense" ? open.target : null}
         onClose={close}
         onClosed={restoreFocus}
@@ -218,6 +219,7 @@ export const ExpensesScreen = (): ReactElement => {
       <SalaryDrawer
         env={env}
         household={data}
+        currentMonth={data.currentMonth}
         month={open.kind === "salary" ? open.month : null}
         onClose={close}
         onClosed={restoreFocus}

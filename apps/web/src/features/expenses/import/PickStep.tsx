@@ -14,9 +14,11 @@ import {
   importLimitMessage,
   type Month,
   type MonthLock,
+  monthNamer,
   type Picks,
   paidBySentence,
   partnerOf,
+  pickPrompt,
   previewStatement,
   type Split,
   selectionTotal,
@@ -98,6 +100,7 @@ const useFingerprints = (
 
 type PickStepProps = {
   household: Household;
+  currentMonth: Month;
   owner: UserId;
   defaultSplit: Split;
   records: readonly CsvRecord[];
@@ -113,6 +116,7 @@ const SELECT_ALL = "[data-select-all]:not(:disabled)";
 
 export const PickStep = ({
   household,
+  currentMonth,
   owner,
   defaultSplit,
   records,
@@ -193,10 +197,8 @@ export const PickStep = ({
       : `Import ${total.count} · ${amount}${hidden > 0 ? ` (${hidden} hidden by search)` : ""}`;
 
   const finish = (created: number, skipped: number, months: Month[]): void => {
-    const thisYear = String(new Date().getFullYear());
-    const withYear = months.some((m) => !m.startsWith(thisYear));
     if (created > 0) {
-      toast.success(importedMessage(created, months, (m) => monthName(m, withYear)));
+      toast.success(importedMessage(created, months, monthNamer(currentMonth, monthName)));
     }
     if (skipped > 0) toast.info(skippedMessage(skipped));
     const newest = months.at(-1);
@@ -208,7 +210,7 @@ export const PickStep = ({
     if (submit.isPending) return;
     if (total.count === 0) {
       document.querySelector<HTMLElement>(SELECT_ALL)?.focus();
-      toast.info(`Pick the rows you share with ${partner.name}.`);
+      toast.info(pickPrompt(candidates, partner.name));
       return;
     }
     if (limit !== null) return;

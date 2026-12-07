@@ -208,7 +208,7 @@ export const NotificationsSection = ({ notifications }: { notifications: Notific
           topic="expenses_settled"
           icon={<HandshakeIcon size={18} />}
           title="Settlements"
-          description="When your partner settles or reopens a month."
+          description="When your partner settles a month or undoes a settlement."
           reportsLoadError={false}
           noteId={noteId}
         />

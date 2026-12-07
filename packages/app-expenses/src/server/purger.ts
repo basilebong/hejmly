@@ -1,18 +1,20 @@
 import { Bunqueue } from "bunqueue/client";
 import type { Month } from "../shared/index.ts";
-import type { ExpensesService } from "./service.ts";
+import type { ExpensesService, PurgeReport } from "./service.ts";
 
 export const PURGE_CHECK_MS = 15 * 60 * 1000;
 
 const QUEUE_NAME = "expenses-settlement-purge";
 const SCHEDULE_ID = "expenses-settlement-purge";
 
-export type PurgedMonths = { months: Month[] };
+export type PurgedMonths = { months: Month[]; salaryMonths: Month[]; cleanupPending: boolean };
+
+export type CleanupOutcome = { kind: "done" } | { kind: "busy" };
 
 export type SettlementPurgerOptions = {
   service: Pick<ExpensesService, "purgeDue">;
   dataPath: string;
-  afterPurge: (months: readonly Month[]) => void | Promise<void>;
+  cleanUp: () => CleanupOutcome | Promise<CleanupOutcome>;
   checkEveryMs?: number;
   now?: () => Date;
 };
@@ -26,28 +28,50 @@ const errorName = (error: unknown): string => (error instanceof Error ? error.na
 
 export const createSettlementPurger = (opts: SettlementPurgerOptions): SettlementPurger => {
   const now = opts.now ?? (() => new Date());
+  // Starts pending: a previous process may have purged and stopped before its cleanup finished.
+  let pending: Month[] | null = [];
 
-  const runAt = async (at: Date): Promise<PurgedMonths> => {
+  const purge = async (at: Date): Promise<PurgeReport> => {
     const result = await opts.service.purgeDue(at);
     if (result.kind === "err") {
       console.error("expenses: purge refused", { error: result.error.kind });
-      return { months: [] };
+      return { months: [], salaryMonths: [] };
     }
-    const months = result.value;
-    if (months.length === 0) return { months };
-    console.info("expenses: deleted the details of settled months", { months });
+    const { months, salaryMonths } = result.value;
+    if (months.length > 0) {
+      console.info("expenses: deleted the details of settled months", { months });
+    }
+    if (salaryMonths.length > 0) {
+      console.info("expenses: deleted salaries of months without expenses", {
+        months: salaryMonths,
+      });
+    }
+    return result.value;
+  };
+
+  const cleanUp = async (months: Month[]): Promise<boolean> => {
     try {
-      await opts.afterPurge(months);
+      const outcome = await opts.cleanUp();
+      if (outcome.kind === "done") return true;
+      console.warn("expenses: cleanup after purge is blocked by a reader; retrying", { months });
     } catch (error) {
-      console.error("expenses: cleanup after purge failed", { error: errorName(error) });
+      console.error("expenses: cleanup after purge failed", { error: errorName(error), months });
     }
-    return { months };
+    return false;
+  };
+
+  const runAt = async (at: Date): Promise<PurgedMonths> => {
+    const { months, salaryMonths } = await purge(at);
+    const deleted = [...months, ...salaryMonths];
+    if (deleted.length > 0) pending = [...new Set([...(pending ?? []), ...deleted])].sort();
+    if (pending !== null && (await cleanUp(pending))) pending = null;
+    return { months, salaryMonths, cleanupPending: pending !== null };
   };
 
   const runNow = (): Promise<PurgedMonths> =>
     runAt(now()).catch((error: unknown) => {
       console.error("expenses: purge failed", { error: errorName(error) });
-      return { months: [] };
+      return { months: [], salaryMonths: [], cleanupPending: pending !== null };
     });
 
   const bq = new Bunqueue<Record<string, never>>(QUEUE_NAME, {

@@ -12,10 +12,12 @@ import {
   monthLock,
   monthSettleability,
   monthUnsettleability,
+  notSettleableBalance,
   type Pair,
   type SalaryEntry,
   SETTLEMENT_RETENTION_MS,
   sameBalance,
+  sameSettleable,
   settledStatus,
   shareOf,
   summarizeMonth,
@@ -401,6 +403,53 @@ describe("sameBalance", () => {
     expect(sameBalance(owes, { ...owes, amount: 6 })).toBe(false);
     expect(sameBalance(owes, { ...owes, from: A, to: B })).toBe(false);
     expect(sameBalance(owes, { kind: "even" })).toBe(false);
+  });
+});
+
+describe("sameSettleable", () => {
+  test("the same months in any order, with the same balance", () => {
+    const even = { kind: "even" } as const;
+    const owed = { kind: "owes", from: B, to: A, amount: 5 } as const;
+    expect(
+      sameSettleable({ months: [OCT, NOV], balance: even }, { months: [NOV, OCT], balance: even }),
+    ).toBe(true);
+    expect(
+      sameSettleable({ months: [NOV], balance: even }, { months: [NOV, OCT], balance: even }),
+    ).toBe(false);
+    expect(
+      sameSettleable({ months: [NOV, OCT], balance: owed }, { months: [NOV, OCT], balance: even }),
+    ).toBe(false);
+  });
+});
+
+describe("notSettleableBalance", () => {
+  test("is what the open balance holds beyond the settleable months, in either direction", () => {
+    const ledger = computeLedger(
+      PAIR,
+      [
+        { amount: 1000, paidBy: A, split: "equal", month: OCT },
+        { amount: 300, paidBy: B, split: "equal", month: DEC },
+      ],
+      [],
+      [],
+      DEC,
+    );
+    expect(ledger.balance).toEqual({ kind: "owes", from: B, to: A, amount: 350 });
+    expect(ledger.settleable.balance).toEqual({ kind: "owes", from: B, to: A, amount: 500 });
+    expect(notSettleableBalance(ledger, PAIR)).toEqual({
+      kind: "owes",
+      from: A,
+      to: B,
+      amount: 150,
+    });
+    const onlyOctober = computeLedger(
+      PAIR,
+      [{ amount: 1000, paidBy: A, split: "equal", month: OCT }],
+      [],
+      [],
+      DEC,
+    );
+    expect(notSettleableBalance(onlyOctober, PAIR)).toEqual({ kind: "even" });
   });
 });
 

@@ -13,19 +13,21 @@ import type { MouseEvent, ReactElement, ReactNode, Ref } from "react";
 import { match } from "ts-pattern";
 import {
   type ArchivedStatus,
+  BACKUPS_KEEP_THEM,
   type Expense,
   type Household,
   isPendingExpenseId,
   type Month,
   type MonthDetail,
   meOf,
+  monthNamer,
+  monthOutcomeText,
   monthShareText,
   partnerOf,
   ratioPercent,
   type Salary,
   type SettledStatus,
   type Split,
-  settlementText,
   shareLine,
   waitingLabel,
 } from "../shared/index.ts";
@@ -51,7 +53,7 @@ const SettledBanner = ({
   detail: MonthDetail;
   undoable: boolean;
 }): ReactElement => {
-  const name = monthName(detail.summary.month, false);
+  const name = monthNamer(detail.currentMonth, monthName)(detail.summary.month);
   return (
     <div className="mt-3 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 pt-2.5 pb-3">
       <p className="flex items-center gap-1.5 text-sm font-semibold text-emerald-900">
@@ -59,13 +61,13 @@ const SettledBanner = ({
         Settled on {shortDate(status.settledAt)}
       </p>
       <p className="mt-1 text-[15px] font-medium text-slate-900 tabular-nums">
-        {settlementText(status.settlement, detail, (n) => money(n, detail.currency))}
+        {monthOutcomeText(status.settlement, detail, (n) => money(n, detail.currency))}
       </p>
       <p className="mt-1.5 flex gap-1.5 text-[13px] leading-snug text-slate-700">
         <LockSimpleIcon size={16} className="mt-px shrink-0 text-slate-500" aria-hidden="true" />
         <span>
           {undoable
-            ? `${name} is locked: nothing can be added, changed or deleted. Its expenses and salaries are deleted on ${shortDate(status.purgeAt)}. To change something, undo the settlement first.`
+            ? `${name} is locked: nothing can be added, changed or deleted. Its expenses and salaries are deleted on ${shortDate(status.purgeAt)}; ${BACKUPS_KEEP_THEM}. To change something, undo the settlement first.`
             : `${name} is locked and its expenses and salaries are being deleted now.`}
         </span>
       </p>
@@ -110,10 +112,11 @@ export const MonthHeader = ({
           ))
           .with({ kind: "open" }, (s) => (
             <div className="mt-3 rounded-xl bg-slate-50 px-3.5 py-2.5">
-              {waiting === null ? (
-                <p className="text-sm font-semibold text-slate-900 tabular-nums">{net}</p>
-              ) : (
-                <WaitingBadge label={waiting} />
+              <p className="text-sm font-semibold text-slate-900 tabular-nums">{net}</p>
+              {waiting !== null && (
+                <p className="mt-1.5">
+                  <WaitingBadge label={waiting} />
+                </p>
               )}
               {s.note !== null && (
                 <p className="mt-1.5 text-[13px] leading-snug text-slate-600">{s.note}</p>
@@ -141,8 +144,8 @@ export const ArchivedMonthView = ({
   const rows = [
     { term: "Total spent", value: money(status.total, household.currency) },
     {
-      term: "Settlement",
-      value: settlementText(status.settlement, household, (n) => money(n, household.currency)),
+      term: "Outcome",
+      value: monthOutcomeText(status.settlement, household, (n) => money(n, household.currency)),
     },
     { term: "Settled on", value: withYear(status.settledAt) },
     { term: "Details deleted on", value: withYear(status.purgedAt) },
@@ -177,8 +180,9 @@ export const ArchivedMonthView = ({
         <p className="mx-5 mt-4 flex gap-2 text-[13px] leading-relaxed text-slate-600">
           <LockSimpleIcon size={16} className="mt-0.5 shrink-0 text-slate-500" aria-hidden="true" />
           <span>
-            A settled month's expenses and salaries are deleted 7 days after settling. Only the
-            total and who paid whom are kept, and the month can't be changed or reopened.
+            A settled month's expenses and salaries are deleted 7 days after settling, and backups
+            keep them up to 30 more days. Only the total and the month's outcome are kept. The month
+            can't be changed, and its settlement can't be undone.
           </span>
         </p>
       </div>
@@ -227,7 +231,7 @@ export const SalaryCard = ({
   const mine = salaryOf(detail.salaries, me.id);
   const theirs = salaryOf(detail.salaries, partner.id);
   const ratio = ratioPercent(detail.summary.weights, detail);
-  const name = monthName(detail.summary.month, false);
+  const name = monthNamer(detail.currentMonth, monthName)(detail.summary.month);
   return (
     <section aria-label={`${name} salaries`} className={cn(cardClass, "px-4 pt-3.5 pb-4")}>
       <div className="flex items-baseline justify-between">

@@ -15,6 +15,7 @@ import {
   type MonthDetail,
   meOf,
   minorDigits,
+  monthNamer,
   monthOf,
   monthsSentence,
   partnerOf,
@@ -99,6 +100,7 @@ const inputOf = (expense: Expense): CreateExpenseInput => ({
 type ExpenseDrawerProps = {
   env: ExpensesCacheEnv;
   household: Household;
+  currentMonth: Month;
   target: ExpenseTarget | null;
   onClose: () => void;
   onClosed: () => void;
@@ -108,6 +110,7 @@ type ExpenseDrawerProps = {
 export const ExpenseDrawer = ({
   env,
   household,
+  currentMonth,
   target,
   onClose,
   onClosed,
@@ -161,6 +164,7 @@ export const ExpenseDrawer = ({
             initial={draftFor(shown, household, format)}
             weightsFor={weightsLookup(env.qc)}
             lockOf={monthLockLookup(env.qc)}
+            monthName={monthNamer(currentMonth, monthName)}
             importedOn={
               shown.kind === "edit" && shown.expense.origin === "import"
                 ? localDay(new Date(shown.expense.createdAt))
@@ -205,6 +209,7 @@ export const ExpenseDrawer = ({
 type SalaryDrawerProps = {
   env: ExpensesCacheEnv;
   household: Household;
+  currentMonth: Month;
   month: Month | null;
   onClose: () => void;
   onClosed: () => void;
@@ -214,6 +219,7 @@ type SalaryDrawerProps = {
 export const SalaryDrawer = ({
   env,
   household,
+  currentMonth,
   month,
   onClose,
   onClosed,
@@ -223,13 +229,14 @@ export const SalaryDrawer = ({
   if (month !== null && month !== last) setLast(month);
   const shown = month ?? last;
   const detail = useQuery({
-    ...monthQuery(env, shown ?? monthOf(localDay(new Date()))),
+    ...monthQuery(env, shown ?? currentMonth),
     enabled: shown !== null && month !== null,
   });
   const save = useMutation(setSalaryMutation(env));
   const me = meOf(household);
   const partner = partnerOf(household);
-  const name = shown === null ? "" : monthName(shown, false);
+  const nameOf = monthNamer(currentMonth, monthName);
+  const name = shown === null ? "" : nameOf(shown);
 
   return (
     <FormDrawer
@@ -248,6 +255,7 @@ export const SalaryDrawer = ({
         <SalaryForm
           key={shown}
           month={shown}
+          monthName={nameOf}
           household={household}
           format={moneyFormatFor(household.currency)}
           currencyUnit={currencyUnitFor(household.currency)}
@@ -275,8 +283,6 @@ const copyAmount = async (plain: string): Promise<void> => {
   }
 };
 
-const shortMonth = (month: Month): string => monthName(month, false);
-
 const PAY_FIRST = "Hejmly doesn't move money. Pay in your banking app, then settle here.";
 
 const purgeFromNow = (): number => Date.now() + SETTLEMENT_RETENTION_MS;
@@ -301,7 +307,8 @@ export const SettleUpDrawer = ({
   onClosed,
 }: SettleUpDrawerProps): ReactElement => {
   const settle = useMutation(settleAllMutation(env));
-  const state = settleUpState(overview.ledger, monthOf(env.today()));
+  const nameOf = monthNamer(overview.currentMonth, monthName);
+  const state = settleUpState(overview.ledger, overview.currentMonth);
   const title = state.kind === "nothing" ? "Nothing to settle" : "Settle up";
   const [lastTitle, setLastTitle] = useState(title);
   if (open && title !== lastTitle) setLastTitle(title);
@@ -317,20 +324,21 @@ export const SettleUpDrawer = ({
       onClosed={onClosed}
     >
       {state.kind === "nothing" ? (
-        <NothingToSettle reason={settleUpReason(state)} onClose={onClose} />
+        <NothingToSettle reason={settleUpReason(state, nameOf)} onClose={onClose} />
       ) : (
         <SettleForm
           household={overview}
           months={state.months}
+          monthName={nameOf}
           balance={state.balance}
           purgeAt={purgeFromNow()}
-          notes={settleUpNotes(state, shortMonth)}
-          confirmLabel={`Settle ${monthsSentence(state.months, shortMonth)}`}
+          notes={settleUpNotes(state, nameOf)}
+          confirmLabel={`Settle ${monthsSentence(state.months, nameOf)}`}
           freshness={balance}
           onCopy={(plain) => void copyAmount(plain)}
           onCheckAgain={onCheckAgain}
           onSettle={() => {
-            settle.mutate({ expected: state.balance });
+            settle.mutate({ expected: state.balance, months: state.months });
             onClose();
           }}
           onClose={onClose}
@@ -343,6 +351,7 @@ export const SettleUpDrawer = ({
 type SettleMonthDrawerProps = {
   env: ExpensesCacheEnv;
   household: Household;
+  currentMonth: Month;
   month: Month;
   balance: Balance | null;
   freshness: BalanceFreshness;
@@ -354,6 +363,7 @@ type SettleMonthDrawerProps = {
 export const SettleMonthDrawer = ({
   env,
   household,
+  currentMonth,
   month,
   balance,
   freshness,
@@ -365,7 +375,8 @@ export const SettleMonthDrawer = ({
   const [last, setLast] = useState<Balance | null>(balance);
   if (balance !== null && balance !== last) setLast(balance);
   const shown = balance ?? last;
-  const name = shortMonth(month);
+  const nameOf = monthNamer(currentMonth, monthName);
+  const name = nameOf(month);
   return (
     <FormDrawer
       open={balance !== null}
@@ -378,6 +389,7 @@ export const SettleMonthDrawer = ({
         <SettleForm
           household={household}
           months={[month]}
+          monthName={nameOf}
           balance={shown}
           purgeAt={purgeFromNow()}
           notes={[]}
@@ -398,6 +410,7 @@ export const SettleMonthDrawer = ({
 
 type UndoSettlementDrawerProps = {
   env: ExpensesCacheEnv;
+  currentMonth: Month;
   month: Month;
   open: boolean;
   onClose: () => void;
@@ -406,13 +419,14 @@ type UndoSettlementDrawerProps = {
 
 export const UndoSettlementDrawer = ({
   env,
+  currentMonth,
   month,
   open,
   onClose,
   onClosed,
 }: UndoSettlementDrawerProps): ReactElement => {
   const undo = useMutation(unsettleMonthMutation(env));
-  const name = shortMonth(month);
+  const name = monthNamer(currentMonth, monthName)(month);
   return (
     <ConfirmDrawer
       open={open}

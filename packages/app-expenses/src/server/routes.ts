@@ -12,6 +12,7 @@ import {
   InputMonthSchema,
   PartnerIdSchema,
   SalaryInputSchema,
+  SettleAllInputSchema,
   SettleInputSchema,
   UpdateExpenseInputSchema,
 } from "../shared/index.ts";
@@ -69,6 +70,10 @@ const safely = async (label: string, p: Promise<void>): Promise<void> => {
   } catch (e) {
     console.error(`expenses ${label} failed`, e);
   }
+};
+
+const inBackground = (label: string, p: Promise<void>): void => {
+  void safely(label, p);
 };
 
 export const createExpensesRoutes = ({ service, audit, announcer }: ExpensesDeps) => {
@@ -169,7 +174,7 @@ export const createExpensesRoutes = ({ service, audit, announcer }: ExpensesDeps
       const result = await service.settleMonth(viewer, month, parsed.value.expected);
       if (result.kind === "err") return fail(c, result.error);
       await record(viewer, "settle_month", { month });
-      await safely("announce", announcer.monthsSettled(viewer, [month]));
+      inBackground("announce", announcer.monthsSettled(viewer, [result.value]));
       return c.json({ summary: result.value }, 201);
     })
     .delete("/months/:month/settlement", async (c) => {
@@ -179,18 +184,21 @@ export const createExpensesRoutes = ({ service, audit, announcer }: ExpensesDeps
       const result = await service.unsettleMonth(viewer, month);
       if (result.kind === "err") return fail(c, result.error);
       await record(viewer, "unsettle_month", { month });
-      await safely("announce", announcer.monthReopened(viewer, month));
+      inBackground("announce", announcer.monthReopened(viewer, month));
       return c.json({ summary: result.value });
     })
     .post("/settlements", small, async (c) => {
-      const parsed = await parseBody(c.req.raw, SettleInputSchema);
+      const parsed = await parseBody(c.req.raw, SettleAllInputSchema);
       if (!parsed.ok) return c.json(invalidInput(), 400);
       const viewer = viewerOf(c);
-      const result = await service.settleAll(viewer, parsed.value.expected);
+      const result = await service.settleAll(viewer, {
+        months: parsed.value.months,
+        balance: parsed.value.expected,
+      });
       if (result.kind === "err") return fail(c, result.error);
       const months = result.value.map((s) => s.month);
       await record(viewer, "settle_all", { months });
-      await safely("announce", announcer.monthsSettled(viewer, months));
+      inBackground("announce", announcer.monthsSettled(viewer, result.value));
       return c.json({ months: result.value }, 201);
     });
 };

@@ -22,7 +22,7 @@ export {
   type MembershipError,
   type MembershipService,
 } from "./auth/membership.ts";
-export { checkpointWal, createDb, type Db } from "./db/index.ts";
+export { checkpointWal, createDb, type Db, type WalCheckpoint } from "./db/index.ts";
 export {
   describeForeignKeyViolations,
   type ForeignKeyViolation,

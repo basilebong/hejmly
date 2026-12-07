@@ -203,6 +203,17 @@ export const sameBalance = (a: Balance, b: Balance): boolean =>
     )
     .otherwise(() => false);
 
+const distinctMonths = (months: readonly Month[]): Month[] => [...new Set(months)].sort();
+
+export const sameMonths = (a: readonly Month[], b: readonly Month[]): boolean => {
+  const x = distinctMonths(a);
+  const y = distinctMonths(b);
+  return x.length === y.length && x.every((month, i) => month === y[i]);
+};
+
+export const sameSettleable = (seen: Settleable, actual: Settleable): boolean =>
+  sameMonths(seen.months, actual.months) && sameBalance(seen.balance, actual.balance);
+
 export const statusOf = (closed: readonly ClosedMonth[], month: Month): MonthStatus =>
   closed.find((c) => c.month === month)?.status ?? { kind: "open" };
 
@@ -278,6 +289,9 @@ export const deriveLedger = (
     archived: [...archived],
   };
 };
+
+export const notSettleableBalance = (ledger: Ledger, pair: Pair): Balance =>
+  balanceFrom(pair, signedNet(pair, ledger.balance) - signedNet(pair, ledger.settleable.balance));
 
 export const withMonthStatus = (
   ledger: Ledger,

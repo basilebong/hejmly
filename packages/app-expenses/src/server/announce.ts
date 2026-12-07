@@ -1,26 +1,48 @@
 import type { UserId } from "@hejmly/core/shared";
-import { type Month, monthsSentence } from "../shared/index.ts";
+import { type Month, monthNamer, monthsSentence } from "../shared/index.ts";
 
 const BODY_MAX = 400;
 const TAG_HASH_LENGTH = 10;
 
 const monthNames = new Intl.DateTimeFormat("en-US", { month: "long", timeZone: "UTC" });
-const monthName = (month: Month): string => monthNames.format(new Date(`${month}-01T12:00:00Z`));
+const monthYearNames = new Intl.DateTimeFormat("en-US", {
+  month: "long",
+  year: "numeric",
+  timeZone: "UTC",
+});
+const formatMonth = (month: Month, withYear: boolean): string =>
+  (withYear ? monthYearNames : monthNames).format(new Date(`${month}-01T12:00:00Z`));
 
 const capped = (body: string): string =>
   body.length <= BODY_MAX ? body : `${body.slice(0, BODY_MAX - 1)}…`;
 
-const intoMonths = (months: readonly Month[]): string =>
-  `${months.length > 2 ? "across" : "to"} ${monthsSentence(months, monthName)}`;
+export const describeAdded = (
+  who: string,
+  count: number,
+  months: readonly Month[],
+  currentMonth: Month,
+): string => {
+  const into = `${months.length > 2 ? "across" : "to"} ${monthsSentence(months, monthNamer(currentMonth, formatMonth))}`;
+  return capped(`${who} added ${count === 1 ? "an expense" : `${count} expenses`} ${into}`);
+};
 
-export const describeAdded = (who: string, count: number, months: readonly Month[]): string =>
-  capped(`${who} added ${count === 1 ? "an expense" : `${count} expenses`} ${intoMonths(months)}`);
+export const describeSettled = (
+  who: string,
+  months: readonly Month[],
+  currentMonth: Month,
+  deletedOn: string,
+): string =>
+  capped(
+    `${who} settled ${monthsSentence(months, monthNamer(currentMonth, formatMonth))}. Details are deleted on ${deletedOn} unless one of you undoes it.`,
+  );
 
-export const describeSettled = (who: string, months: readonly Month[]): string =>
-  capped(`${who} settled ${monthsSentence(months, monthName)}`);
+export const describeReopened = (who: string, month: Month, currentMonth: Month): string =>
+  capped(`${who} undid the ${monthNamer(currentMonth, formatMonth)(month)} settlement`);
 
-export const describeReopened = (who: string, month: Month): string =>
-  capped(`${who} reopened ${monthName(month)}`);
+export const deletionDay = (at: number, timeZone: string): string =>
+  new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone }).format(
+    new Date(at),
+  );
 
 export const monthsUrl = (months: readonly Month[]): string => {
   const [only] = months;

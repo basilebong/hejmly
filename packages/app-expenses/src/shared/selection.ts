@@ -35,6 +35,19 @@ export const buildCandidates = (
 
 export const isSelectable = (candidate: Candidate): boolean => candidate.state.kind === "new";
 
+export const pickPrompt = (candidates: readonly Candidate[], partnerName: string): string => {
+  if (candidates.length === 0 || candidates.some(isSelectable)) {
+    return `Pick the rows you share with ${partnerName}.`;
+  }
+  const locked = candidates.filter((c) => c.state.kind === "locked").length;
+  if (locked === candidates.length) {
+    return "Every row is in a settled month, so there's nothing to import.";
+  }
+  return locked > 0
+    ? "Every row is in a settled month or already imported, so there's nothing to import."
+    : "Every row is already imported, so there's nothing to import.";
+};
+
 const importable = (candidates: readonly Candidate[], selected: ReadonlySet<Fingerprint>) =>
   candidates.filter((c) => isSelectable(c) && selected.has(c.fingerprint));
 

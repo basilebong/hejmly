@@ -1,7 +1,7 @@
 import type { UserId } from "@hejmly/core/shared";
 import { match } from "ts-pattern";
 import { type Day, dayFromParts, type Month, monthOf } from "./calendar.ts";
-import type { ExpensesError } from "./errors.ts";
+import type { ExpensesError, LockedMonth } from "./errors.ts";
 import {
   type ArchivedMonth,
   type Balance,
@@ -13,6 +13,7 @@ import {
   monthSettleability,
   type Pair,
   shareOf,
+  type UnsettleableReason,
   type Weights,
 } from "./ledger.ts";
 import type { Household, Partner } from "./types.ts";
@@ -145,16 +146,18 @@ export type SettleUpState =
 
 export const settleUpState = (ledger: Ledger, currentMonth: Month): SettleUpState => {
   const blocked = (reason: "not_ended" | "waiting"): Month[] =>
-    ledger.months
-      .filter((s) => monthSettleability(s, currentMonth).kind === reason)
-      .map((s) => s.month);
+    oldestFirstMonths(
+      ledger.months
+        .filter((s) => monthSettleability(s, currentMonth).kind === reason)
+        .map((s) => s.month),
+    );
   const notEnded = blocked("not_ended");
   const waiting = blocked("waiting");
   return ledger.settleable.months.length === 0
     ? { kind: "nothing", notEnded, waiting }
     : {
         kind: "ready",
-        months: ledger.settleable.months,
+        months: oldestFirstMonths(ledger.settleable.months),
         balance: ledger.settleable.balance,
         partial: notEnded.length + waiting.length > 0,
         notEnded,
@@ -179,27 +182,45 @@ export const settleUpNotes = (
   ];
 };
 
+export const BACKUPS_KEEP_THEM = "backups keep them up to 30 more days";
+
 export const settleLockText = (
   months: readonly Month[],
   purgeAt: number,
   name: (m: Month) => string,
   date: (at: number) => string,
 ): string => {
-  const one = months.length === 1;
-  return `Settling locks ${monthsSentence(months, name)}. ${one ? "Its" : "Their"} expenses and salaries are deleted on ${date(purgeAt)}; the ${one ? "total" : "totals"} and who paid whom stay. Until then you can undo it.`;
+  const list = monthsSentence(months, name);
+  const joiner = months.length === 2 ? "," : "";
+  const its = months.length === 1 ? "its" : "their";
+  return `Settling locks ${list}${joiner} and deletes ${its} expenses and salaries on ${date(purgeAt)}; ${BACKUPS_KEEP_THEM}. You can undo it until then.`;
 };
 
-export const settlementText = (
+export const monthOutcomeText = (
   settlement: Balance,
   household: Household,
   format: (minor: number) => string,
 ): string =>
   match(settlement)
-    .with({ kind: "even" }, () => "Even: nothing was owed")
+    .with({ kind: "even" }, () => "Even")
     .with({ kind: "owes" }, (b) =>
       b.from === household.me
-        ? `You paid ${nameOf(b.to, household)} ${format(b.amount)}`
-        : `${nameOf(b.from, household)} paid you ${format(b.amount)}`,
+        ? `You owed ${nameOf(b.to, household)} ${format(b.amount)} for this month`
+        : `${nameOf(b.from, household)} owed you ${format(b.amount)} for this month`,
+    )
+    .exhaustive();
+
+export const restText = (
+  rest: Balance,
+  household: Household,
+  format: (minor: number) => string,
+): string | null =>
+  match(rest)
+    .with({ kind: "even" }, () => null)
+    .with({ kind: "owes" }, (b) =>
+      b.from === household.me
+        ? `In months you can't settle yet, you owe ${nameOf(b.to, household)} ${format(b.amount)}.`
+        : `In months you can't settle yet, ${nameOf(b.from, household)} owes you ${format(b.amount)}.`,
     )
     .exhaustive();
 
@@ -236,6 +257,31 @@ export const lockedDateMessage = (lock: MonthLock, name: string): string =>
     .with("archived", () => `${name} is settled and its details are deleted. Pick another date.`)
     .exhaustive();
 
+export const notSettleableMessage = (
+  month: Month,
+  reason: UnsettleableReason,
+  name: (m: Month) => string,
+): string =>
+  match(reason)
+    .with("not_ended", () => `${name(month)} isn't over yet, so it can't be settled.`)
+    .with("waiting", () => `${name(month)} can be settled once both salaries are in.`)
+    .with("empty", () => `${name(month)} has no expenses to settle.`)
+    .with("settled", "archived", () => `${name(month)} is already settled.`)
+    .exhaustive();
+
+export const importRefusedMessage = (
+  months: readonly LockedMonth[],
+  name: (m: Month) => string,
+): string => {
+  const list = monthsSentence(
+    months.map((m) => m.month),
+    name,
+  );
+  return months.length === 1
+    ? `Nothing was imported: ${list} was settled meanwhile. Its rows are now greyed out.`
+    : `Nothing was imported: ${list} were settled meanwhile. Their rows are now greyed out.`;
+};
+
 export const expensesErrorMessage = (
   error: ExpensesError,
   name: (m: Month) => string,
@@ -257,12 +303,7 @@ export const expensesErrorMessage = (
         : `${list} are settled. Undo their settlements to change them.`;
     })
     .with({ kind: "month_not_settleable" }, ({ month, reason }) =>
-      match(reason)
-        .with("not_ended", () => `${name(month)} isn't over yet, so it can't be settled.`)
-        .with("waiting", () => `${name(month)} can be settled once both salaries are in.`)
-        .with("empty", () => `${name(month)} has no expenses to settle.`)
-        .with("settled", "archived", () => `${name(month)} is already settled.`)
-        .exhaustive(),
+      notSettleableMessage(month, reason, name),
     )
     .with({ kind: "nothing_to_settle" }, () => "There's nothing to settle right now.")
     .with(
@@ -309,8 +350,16 @@ export const defaultExpenseDay = (month: Month, today: Day): Day => {
   return first;
 };
 
+export const monthNamer =
+  (currentMonth: Month, format: (month: Month, withYear: boolean) => string) =>
+  (month: Month): string =>
+    format(month, month.slice(0, 4) !== currentMonth.slice(0, 4));
+
+export const oldestFirstMonths = (months: readonly Month[]): Month[] =>
+  [...months].sort(oldestFirst);
+
 export const monthsSentence = (months: readonly Month[], name: (m: Month) => string): string => {
-  const [first, second] = months;
+  const [first, second] = oldestFirstMonths(months);
   if (first === undefined) return "";
   if (months.length === 1) return name(first);
   if (months.length === 2 && second !== undefined) return `${name(first)} and ${name(second)}`;

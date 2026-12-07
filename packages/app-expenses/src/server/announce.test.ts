@@ -3,6 +3,7 @@ import { parseUserId } from "@hejmly/core/shared";
 import { parseMonth } from "../shared/index.ts";
 import {
   additionTag,
+  deletionDay,
   describeAdded,
   describeReopened,
   describeSettled,
@@ -14,37 +15,70 @@ import {
 const SEP = parseMonth("2026-09");
 const OCT = parseMonth("2026-10");
 const NOV = parseMonth("2026-11");
+const DEC = parseMonth("2026-12");
+const DEC_2025 = parseMonth("2025-12");
 
 describe("describeAdded", () => {
   test("names the person, how many and the month, never what or how much", () => {
-    expect(describeAdded("Basile", 1, [NOV])).toBe("Basile added an expense to November");
-    expect(describeAdded("Basile", 3, [NOV])).toBe("Basile added 3 expenses to November");
-    expect(describeAdded("Anna", 5, [OCT, NOV])).toBe(
+    expect(describeAdded("Basile", 1, [NOV], DEC)).toBe("Basile added an expense to November");
+    expect(describeAdded("Basile", 3, [NOV], DEC)).toBe("Basile added 3 expenses to November");
+    expect(describeAdded("Anna", 5, [OCT, NOV], DEC)).toBe(
       "Anna added 5 expenses to October and November",
     );
-    expect(describeAdded("Anna", 40, [SEP, OCT, NOV])).toBe(
+    expect(describeAdded("Anna", 40, [SEP, OCT, NOV], DEC)).toBe(
       "Anna added 40 expenses across 3 months",
     );
   });
 
+  test("names the year of a month outside the current year", () => {
+    expect(describeAdded("Anna", 2, [DEC_2025, DEC], DEC)).toBe(
+      "Anna added 2 expenses to December 2025 and December",
+    );
+  });
+
   test("keeps a very long name from blowing up the notification", () => {
-    const body = describeAdded("x".repeat(500), 2, [NOV]);
+    const body = describeAdded("x".repeat(500), 2, [NOV], DEC);
     expect(body.length).toBeLessThanOrEqual(400);
     expect(body.endsWith("…")).toBe(true);
   });
 });
 
 describe("describeSettled", () => {
-  test("names the person and the months", () => {
-    expect(describeSettled("Basile", [NOV])).toBe("Basile settled November");
-    expect(describeSettled("Basile", [OCT, NOV])).toBe("Basile settled October and November");
-    expect(describeSettled("Basile", [SEP, OCT, NOV])).toBe("Basile settled 3 months");
+  const tail = "Details are deleted on 17 Dec unless one of you undoes it.";
+
+  test("names the person, the months and when their details are deleted", () => {
+    expect(describeSettled("Basile", [NOV], DEC, "17 Dec")).toBe(
+      `Basile settled November. ${tail}`,
+    );
+    expect(describeSettled("Basile", [NOV, OCT], DEC, "17 Dec")).toBe(
+      `Basile settled October and November. ${tail}`,
+    );
+    expect(describeSettled("Basile", [SEP, OCT, NOV], DEC, "17 Dec")).toBe(
+      `Basile settled 3 months. ${tail}`,
+    );
+  });
+
+  test("names the year of a month outside the current year", () => {
+    expect(describeSettled("Basile", [DEC_2025], DEC, "17 Dec")).toBe(
+      `Basile settled December 2025. ${tail}`,
+    );
   });
 });
 
 describe("describeReopened", () => {
-  test("names the person and the month", () => {
-    expect(describeReopened("Basile", NOV)).toBe("Basile reopened November");
+  test("names the person and the month, with the year when it isn't this year's", () => {
+    expect(describeReopened("Basile", NOV, DEC)).toBe("Basile undid the November settlement");
+    expect(describeReopened("Basile", DEC_2025, DEC)).toBe(
+      "Basile undid the December 2025 settlement",
+    );
+  });
+});
+
+describe("deletionDay", () => {
+  test("is the household's calendar day", () => {
+    const lateEvening = new Date("2026-12-16T23:30:00Z").getTime();
+    expect(deletionDay(lateEvening, "Europe/Zurich")).toBe("17 Dec");
+    expect(deletionDay(lateEvening, "UTC")).toBe("16 Dec");
   });
 });
 

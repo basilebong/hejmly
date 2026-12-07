@@ -8,6 +8,7 @@ import {
   type Candidate,
   groupByMonth,
   isSelectable,
+  pickPrompt,
   selectionTotal,
   toImportRows,
 } from "./selection.ts";
@@ -123,5 +124,38 @@ describe("toImportRows", () => {
         fingerprint: fp("c"),
       },
     ]);
+  });
+});
+
+describe("pickPrompt", () => {
+  const rows = [
+    { row: debit(2, "2026-10-30", 1000), fingerprint: fp("a") },
+    { row: debit(3, "2026-11-02", 2000), fingerprint: fp("b") },
+  ];
+  const lockedOctober = (month: typeof NOV): MonthLock | null =>
+    month === parseMonth("2026-10") ? "settled" : null;
+
+  test("asks to pick rows while some can be picked", () => {
+    expect(pickPrompt(buildCandidates(rows, new Set(), lockedOctober), "Anna")).toBe(
+      "Pick the rows you share with Anna.",
+    );
+  });
+
+  test("says why nothing can be picked", () => {
+    expect(
+      pickPrompt(
+        buildCandidates(rows, new Set(), () => "settled"),
+        "Anna",
+      ),
+    ).toBe("Every row is in a settled month, so there's nothing to import.");
+    expect(pickPrompt(buildCandidates(rows, new Set([fp("b")]), lockedOctober), "Anna")).toBe(
+      "Every row is in a settled month or already imported, so there's nothing to import.",
+    );
+    expect(
+      pickPrompt(
+        buildCandidates(rows, new Set([fp("a"), fp("b")]), () => null),
+        "Anna",
+      ),
+    ).toBe("Every row is already imported, so there's nothing to import.");
   });
 });

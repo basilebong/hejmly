@@ -412,6 +412,12 @@ const errOf = <T, E>(r: { kind: "ok"; value: T } | { kind: "err"; error: E }): E
 
 const ANNA_OWES_HALF_SOFA = { kind: "owes", from: ANNA, to: BASILE, amount: 60000 } as const;
 
+const seenBalance = async (service: ExpensesService, month: typeof NOV) =>
+  okValue(await service.month(ANNA, month)).summary.balance;
+
+const seenSettleable = async (service: ExpensesService) =>
+  okValue(await service.overview(ANNA)).ledger.settleable;
+
 describe("clock and time zone", () => {
   test("timestamps come from the injected clock", async () => {
     await withService(async (service) => {
@@ -437,6 +443,23 @@ describe("clock and time zone", () => {
       expect(
         okValue(await serviceIn("Europe/Zurich").overview(ANNA)).ledger.settleable.months,
       ).toEqual([NOV]);
+    });
+  });
+
+  test("overview and month say which month it is for the household", async () => {
+    await withTestAuth({}, async ({ db }) => {
+      await seed(db, ["anna", "basile"]);
+      const lastNightInUtc = new Date("2026-11-30T23:30:00Z");
+      const serviceIn = (timeZone: string) =>
+        createExpensesService(db, {
+          isMember: (email) => email !== null && MEMBERS.has(email),
+          currency: "CHF",
+          timeZone,
+          now: () => lastNightInUtc,
+        });
+      expect(okValue(await serviceIn("UTC").overview(ANNA)).currentMonth).toBe(NOV);
+      expect(okValue(await serviceIn("Europe/Zurich").overview(ANNA)).currentMonth).toBe(DEC);
+      expect(okValue(await serviceIn("Europe/Zurich").month(ANNA, OCT)).currentMonth).toBe(DEC);
     });
   });
 });
@@ -485,7 +508,7 @@ describe("settling a month", () => {
       okValue(await service.createExpense(ANNA, { ...sofa, date: parseDay("2026-12-02") }));
       okValue(await service.createExpense(ANNA, { ...sofa, split: "income" }));
       const reason = async (month: typeof NOV) =>
-        errOf(await service.settleMonth(BASILE, month, null));
+        errOf(await service.settleMonth(BASILE, month, { kind: "even" }));
       expect(await reason(DEC)).toEqual({
         kind: "month_not_settleable",
         month: DEC,
@@ -503,7 +526,7 @@ describe("settling a month", () => {
       });
       okValue(await service.setSalary(ANNA, NOV, 1));
       okValue(await service.setSalary(BASILE, NOV, 1));
-      okValue(await service.settleMonth(BASILE, NOV, null));
+      okValue(await service.settleMonth(BASILE, NOV, ANNA_OWES_HALF_SOFA));
       expect(await reason(NOV)).toEqual({
         kind: "month_not_settleable",
         month: NOV,
@@ -532,14 +555,16 @@ describe("settling a month", () => {
   test("only a partner can settle", async () => {
     await withService(async (service) => {
       okValue(await service.createExpense(ANNA, sofa));
-      expect(await service.settleMonth(EVE, NOV, null)).toEqual({
+      expect(await service.settleMonth(EVE, NOV, ANNA_OWES_HALF_SOFA)).toEqual({
         kind: "err",
         error: { kind: "not_a_partner" },
       });
-      expect(await service.settleAll(EVE, null)).toEqual({
-        kind: "err",
-        error: { kind: "not_a_partner" },
-      });
+      expect(await service.settleAll(EVE, { months: [NOV], balance: ANNA_OWES_HALF_SOFA })).toEqual(
+        {
+          kind: "err",
+          error: { kind: "not_a_partner" },
+        },
+      );
       expect(await service.unsettleMonth(EVE, NOV)).toEqual({
         kind: "err",
         error: { kind: "not_a_partner" },
@@ -564,7 +589,10 @@ describe("settling everything", () => {
         }),
       );
       const expected = { ...ANNA_OWES_HALF_SOFA, amount: 61000 };
-      const settled = okValue(await service.settleAll(BASILE, expected));
+      expect(await seenSettleable(service)).toEqual({ months: [NOV, OCT], balance: expected });
+      const settled = okValue(
+        await service.settleAll(BASILE, { months: [OCT, NOV], balance: expected }),
+      );
       expect(settled.map((s) => [s.month, s.status.kind])).toEqual([
         [NOV, "settled"],
         [OCT, "settled"],
@@ -582,17 +610,59 @@ describe("settling everything", () => {
 
   test("nothing to settle, and a stale balance, are refused", async () => {
     await withService(async (service) => {
-      expect(await service.settleAll(BASILE, null)).toEqual({
+      expect(await service.settleAll(BASILE, { months: [], balance: { kind: "even" } })).toEqual({
         kind: "err",
         error: { kind: "nothing_to_settle" },
       });
       okValue(await service.createExpense(ANNA, sofa));
-      expect(errOf(await service.settleAll(BASILE, { kind: "even" }))).toEqual({
+      expect(
+        errOf(await service.settleAll(BASILE, { months: [NOV], balance: { kind: "even" } })),
+      ).toEqual({
         kind: "settlement_stale",
         expected: { kind: "even" },
         actual: ANNA_OWES_HALF_SOFA,
       });
       expect(okValue(await service.overview(ANNA)).ledger.settleable.months).toEqual([NOV]);
+    });
+  });
+
+  test("refuses when the months changed, even if the combined balance did not", async () => {
+    await withService(async (service, db) => {
+      okValue(await service.createExpense(ANNA, sofa));
+      const seen = await seenSettleable(service);
+      expect(seen).toEqual({ months: [NOV], balance: ANNA_OWES_HALF_SOFA });
+      const august = { ...sofa, date: parseDay("2026-08-10"), amount: 5000 };
+      okValue(await service.createExpense(BASILE, { ...august, paidBy: BASILE }));
+      okValue(await service.createExpense(BASILE, { ...august, paidBy: ANNA }));
+      expect(await seenSettleable(service)).toEqual({
+        months: [NOV, parseMonth("2026-08")],
+        balance: ANNA_OWES_HALF_SOFA,
+      });
+      expect(errOf(await service.settleAll(ANNA, seen))).toEqual({
+        kind: "settlement_stale",
+        expected: ANNA_OWES_HALF_SOFA,
+        actual: ANNA_OWES_HALF_SOFA,
+      });
+      expect(db.$client.query("SELECT COUNT(*) AS n FROM expenses_settlements").get()).toEqual({
+        n: 0,
+      });
+    });
+  });
+
+  test("the months are compared as a set, whatever order they were shown in", async () => {
+    await withService(async (service) => {
+      okValue(await service.createExpense(ANNA, sofa));
+      okValue(
+        await service.createExpense(ANNA, { ...sofa, date: parseDay("2026-10-03"), amount: 2000 }),
+      );
+      const seen = await seenSettleable(service);
+      const settled = okValue(
+        await service.settleAll(ANNA, {
+          months: [...seen.months].reverse(),
+          balance: seen.balance,
+        }),
+      );
+      expect(settled.map((s) => s.month)).toEqual([NOV, OCT]);
     });
   });
 });
@@ -612,7 +682,7 @@ describe("settled months are locked", () => {
       const inDec = okValue(
         await service.createExpense(ANNA, { ...sofa, date: parseDay("2026-12-01") }),
       );
-      okValue(await service.settleMonth(ANNA, NOV, null));
+      okValue(await service.settleMonth(ANNA, NOV, await seenBalance(service, NOV)));
       expect(await service.createExpense(ANNA, sofa)).toEqual(locked(NOV));
       expect(await service.updateExpense(ANNA, inNov.id, { amount: 1 })).toEqual(locked(NOV));
       expect(await service.updateExpense(ANNA, inNov.id, { date: parseDay("2026-12-02") })).toEqual(
@@ -630,7 +700,7 @@ describe("settled months are locked", () => {
     await withService(async (service) => {
       okValue(await service.createExpense(ANNA, sofa));
       okValue(await service.createExpense(ANNA, { ...sofa, date: parseDay("2026-10-01") }));
-      okValue(await service.settleAll(ANNA, null));
+      okValue(await service.settleAll(ANNA, await seenSettleable(service)));
       expect(
         await service.importRows(BASILE, {
           paidBy: BASILE,
@@ -657,7 +727,7 @@ describe("settled months are locked", () => {
   test("salaries of a settled month cannot change", async () => {
     await withService(async (service) => {
       okValue(await service.createExpense(ANNA, sofa));
-      okValue(await service.settleMonth(ANNA, NOV, null));
+      okValue(await service.settleMonth(ANNA, NOV, await seenBalance(service, NOV)));
       expect(await service.setSalary(ANNA, NOV, 1)).toEqual(locked(NOV));
       okValue(await service.setSalary(ANNA, DEC, 1));
     });
@@ -668,7 +738,7 @@ describe("unsettling", () => {
   test("reopens a settled month while its details are still kept", async () => {
     await withService(async (service, _db, time) => {
       okValue(await service.createExpense(ANNA, sofa));
-      okValue(await service.settleMonth(ANNA, NOV, null));
+      okValue(await service.settleMonth(ANNA, NOV, await seenBalance(service, NOV)));
       time.advance(SETTLEMENT_RETENTION_MS - 1);
       const reopened = okValue(await service.unsettleMonth(BASILE, NOV));
       expect(reopened.status).toEqual({ kind: "open" });
@@ -684,7 +754,7 @@ describe("unsettling", () => {
         kind: "err",
         error: { kind: "month_not_settled", month: NOV },
       });
-      okValue(await service.settleMonth(ANNA, NOV, null));
+      okValue(await service.settleMonth(ANNA, NOV, await seenBalance(service, NOV)));
       time.advance(SETTLEMENT_RETENTION_MS);
       expect(await service.unsettleMonth(ANNA, NOV)).toEqual({
         kind: "err",
@@ -703,13 +773,18 @@ describe("purging settled months", () => {
       okValue(await service.setSalary(BASILE, NOV, 400000));
       okValue(await service.setSalary(BASILE, OCT, 1));
       okValue(await service.createExpense(ANNA, { ...sofa, date: parseDay("2026-12-01") }));
-      const settled = okValue(await service.settleMonth(ANNA, NOV, null));
+      const settled = okValue(
+        await service.settleMonth(ANNA, NOV, await seenBalance(service, NOV)),
+      );
 
       time.advance(SETTLEMENT_RETENTION_MS - 1);
-      expect(okValue(await service.purgeDue(time.now))).toEqual([]);
+      expect(okValue(await service.purgeDue(time.now))).toEqual({ months: [], salaryMonths: [] });
       time.advance(1);
-      expect(okValue(await service.purgeDue(time.now))).toEqual([NOV]);
-      expect(okValue(await service.purgeDue(time.now))).toEqual([]);
+      expect(okValue(await service.purgeDue(time.now))).toEqual({
+        months: [NOV],
+        salaryMonths: [OCT],
+      });
+      expect(okValue(await service.purgeDue(time.now))).toEqual({ months: [], salaryMonths: [] });
 
       const count = (sql: string) => db.$client.query(sql).get();
       expect(count("SELECT COUNT(*) AS n FROM expenses_items WHERE month = '2026-11'")).toEqual({
@@ -719,7 +794,7 @@ describe("purging settled months", () => {
         n: 0,
       });
       expect(count("SELECT COUNT(*) AS n FROM expenses_items")).toEqual({ n: 1 });
-      expect(count("SELECT COUNT(*) AS n FROM expenses_salaries")).toEqual({ n: 1 });
+      expect(count("SELECT COUNT(*) AS n FROM expenses_salaries")).toEqual({ n: 0 });
       expect(okValue(await service.knownFingerprints(ANNA, ANNA))).toEqual([]);
 
       const tombstone = {
@@ -747,10 +822,49 @@ describe("purging settled months", () => {
     });
   });
 
+  test("salaries in months without expenses, up to the latest archived month, are deleted too", async () => {
+    await withService(async (service, db, time) => {
+      okValue(await service.createExpense(ANNA, sofa));
+      okValue(await service.createExpense(ANNA, { ...sofa, date: parseDay("2026-10-03") }));
+      okValue(await service.setSalary(ANNA, OCT, 1));
+      okValue(await service.setSalary(ANNA, SEP, 2));
+      okValue(await service.setSalary(BASILE, SEP, 3));
+      okValue(await service.setSalary(ANNA, DEC, 4));
+      okValue(await service.settleMonth(ANNA, NOV, await seenBalance(service, NOV)));
+      time.advance(SETTLEMENT_RETENTION_MS);
+      expect(okValue(await service.purgeDue(time.now))).toEqual({
+        months: [NOV],
+        salaryMonths: [SEP],
+      });
+      const salaries = () =>
+        db.$client.query("SELECT month FROM expenses_salaries ORDER BY month").all();
+      expect(salaries()).toEqual([{ month: "2026-10" }, { month: "2026-12" }]);
+
+      okValue(await service.setSalary(BASILE, parseMonth("2026-08"), 5));
+      expect(okValue(await service.purgeDue(time.now))).toEqual({
+        months: [],
+        salaryMonths: [parseMonth("2026-08")],
+      });
+      expect(salaries()).toEqual([{ month: "2026-10" }, { month: "2026-12" }]);
+      expect(okValue(await service.purgeDue(time.now))).toEqual({ months: [], salaryMonths: [] });
+    });
+  });
+
+  test("with nothing archived, no salary is touched", async () => {
+    await withService(async (service, db, time) => {
+      okValue(await service.setSalary(ANNA, SEP, 2));
+      time.advance(SETTLEMENT_RETENTION_MS);
+      expect(okValue(await service.purgeDue(time.now))).toEqual({ months: [], salaryMonths: [] });
+      expect(db.$client.query("SELECT COUNT(*) AS n FROM expenses_salaries").get()).toEqual({
+        n: 1,
+      });
+    });
+  });
+
   test("an archived month stays locked and cannot be reopened", async () => {
     await withService(async (service, _db, time) => {
       okValue(await service.createExpense(ANNA, sofa));
-      okValue(await service.settleMonth(ANNA, NOV, null));
+      okValue(await service.settleMonth(ANNA, NOV, await seenBalance(service, NOV)));
       time.advance(SETTLEMENT_RETENTION_MS);
       okValue(await service.purgeDue(time.now));
       expect(await service.createExpense(ANNA, sofa)).toEqual({
@@ -765,7 +879,7 @@ describe("purging settled months", () => {
         kind: "month_archived",
         month: NOV,
       });
-      expect(errOf(await service.settleMonth(ANNA, NOV, null))).toEqual({
+      expect(errOf(await service.settleMonth(ANNA, NOV, ANNA_OWES_HALF_SOFA))).toEqual({
         kind: "month_not_settleable",
         month: NOV,
         reason: "archived",

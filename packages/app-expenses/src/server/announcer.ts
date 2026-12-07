@@ -2,9 +2,17 @@ import type { PushService } from "@hejmly/core/server";
 import { type PushMessage, type PushTopic, type UserId, UserIdSchema } from "@hejmly/core/shared";
 import { Bunqueue } from "bunqueue/client";
 import * as v from "valibot";
-import { type ExpenseId, type Month, meOf } from "../shared/index.ts";
+import {
+  dayInZone,
+  type ExpenseId,
+  type Month,
+  type MonthSummary,
+  meOf,
+  monthOf,
+} from "../shared/index.ts";
 import {
   additionTag,
+  deletionDay,
   describeAdded,
   describeReopened,
   describeSettled,
@@ -30,7 +38,7 @@ export type AnnounceJobData = v.InferOutput<typeof AnnounceJobDataSchema>;
 
 export type ExpensesAnnouncer = {
   expensesAdded(by: UserId, at: number): Promise<void>;
-  monthsSettled(by: UserId, months: readonly Month[]): Promise<void>;
+  monthsSettled(by: UserId, settled: readonly MonthSummary[]): Promise<void>;
   monthReopened(by: UserId, month: Month): Promise<void>;
   close(): Promise<void>;
 };
@@ -39,6 +47,8 @@ export type ExpensesAnnouncerOptions = {
   service: Pick<ExpensesService, "addedBetween" | "household">;
   push: Pick<PushService, "notify">;
   dataPath: string;
+  timeZone: string;
+  now?: () => Date;
   windowMs?: number;
   graceMs?: number;
 };
@@ -54,6 +64,8 @@ export const createExpensesAnnouncer = (opts: ExpensesAnnouncerOptions): Expense
   const started = new Map<string, number>();
   const announced = new Map<ExpenseId, number>();
   const sends = new Map<string, { window: number; count: number }>();
+  const now = opts.now ?? (() => new Date());
+  const currentMonth = (): Month => monthOf(dayInZone(now(), opts.timeZone));
 
   const forgetOldWindows = (current: number): void => {
     const oldest = current - REMEMBERED_WINDOWS;
@@ -103,7 +115,7 @@ export const createExpensesAnnouncer = (opts: ExpensesAnnouncerOptions): Expense
     sends.set(key, { window, count: sequence + 1 });
     const months = distinctMonths(added.map((expense) => expense.month));
     await send("expenses_added", by, {
-      body: describeAdded(name, added.length, months),
+      body: describeAdded(name, added.length, months, currentMonth()),
       tag: await additionTag(by, window, sequence),
       url: monthsUrl(months),
     });
@@ -152,15 +164,19 @@ export const createExpensesAnnouncer = (opts: ExpensesAnnouncerOptions): Expense
     return next;
   };
 
-  const monthsSettled = async (by: UserId, months: readonly Month[]): Promise<void> => {
-    const settled = distinctMonths(months);
-    if (settled.length === 0) return;
+  const monthsSettled = async (by: UserId, settled: readonly MonthSummary[]): Promise<void> => {
+    const purgeAts = settled.flatMap((s) =>
+      s.status.kind === "settled" ? [s.status.purgeAt] : [],
+    );
+    const months = distinctMonths(settled.map((s) => s.month));
+    if (months.length === 0 || purgeAts.length === 0) return;
     const name = await nameOf(by);
     if (name === null) return;
+    const deletedOn = deletionDay(Math.min(...purgeAts), opts.timeZone);
     await send("expenses_settled", by, {
-      body: describeSettled(name, settled),
-      tag: settlementTag(settled),
-      url: monthsUrl(settled),
+      body: describeSettled(name, months, currentMonth(), deletedOn),
+      tag: settlementTag(months),
+      url: monthsUrl(months),
     });
   };
 
@@ -168,7 +184,7 @@ export const createExpensesAnnouncer = (opts: ExpensesAnnouncerOptions): Expense
     const name = await nameOf(by);
     if (name === null) return;
     await send("expenses_settled", by, {
-      body: describeReopened(name, month),
+      body: describeReopened(name, month, currentMonth()),
       tag: settlementTag([month]),
       url: monthsUrl([month]),
     });

@@ -163,7 +163,10 @@ export const unsettleMonth = async (month: Month): Promise<MonthSummary> => {
   return (await parseJson(res, SettledMonthEnvelopeSchema)).summary;
 };
 
-export const settleAll = async (expected: Balance): Promise<MonthSummary[]> => {
-  const res = await fetch(`${BASE}/settlements`, jsonInit("POST", { expected }));
+export const settleAll = async (
+  expected: Balance,
+  months: readonly Month[],
+): Promise<MonthSummary[]> => {
+  const res = await fetch(`${BASE}/settlements`, jsonInit("POST", { expected, months }));
   return [...(await parseJson(res, SettledMonthsSchema)).months];
 };

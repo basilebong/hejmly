@@ -28,6 +28,7 @@ import {
   minorDigits,
   monthOf,
   monthsSentence,
+  oldestFirstMonths,
   parseExpenseDraft,
   parseMoneyInput,
   parseSalaryDraft,
@@ -51,7 +52,7 @@ import {
   secondaryButtonClass,
 } from "./classes.ts";
 import { cn } from "./cn.ts";
-import { longDay, money, monthName, shortDate } from "./format.ts";
+import { longDay, money, shortDate } from "./format.ts";
 import { MoneyHero } from "./Home.tsx";
 import { RatioBar } from "./Month.tsx";
 import { SplitPicker } from "./SplitPicker.tsx";
@@ -191,6 +192,7 @@ export type ExpenseFormProps = {
   initial: ExpenseDraft;
   weightsFor: (month: Month) => Weights | null;
   lockOf: (month: Month) => MonthLock | null;
+  monthName: (month: Month) => string;
   importedOn: Day | null;
   onSubmit: (input: CreateExpenseInput) => void;
   onCancel: () => void;
@@ -205,6 +207,7 @@ export const ExpenseForm = ({
   initial,
   weightsFor,
   lockOf,
+  monthName: nameOf,
   importedOn,
   onSubmit,
   onCancel,
@@ -234,7 +237,7 @@ export const ExpenseForm = ({
   const month = day === null ? null : monthOf(day);
   const lock = month === null ? null : lockOf(month);
   const lockedError =
-    month === null || lock === null ? undefined : lockedDateMessage(lock, monthName(month, false));
+    month === null || lock === null ? undefined : lockedDateMessage(lock, nameOf(month));
   const dateError = errors.date ?? lockedError;
   const parsedAmount = parseMoneyInput(draft.amount, format);
   const help = splitHelp(
@@ -378,6 +381,7 @@ export const ExpenseForm = ({
 
 export type SalaryFormProps = {
   month: Month;
+  monthName: (month: Month) => string;
   household: Household;
   format: MoneyFormat;
   currencyUnit: string;
@@ -391,6 +395,7 @@ export type SalaryFormProps = {
 
 export const SalaryForm = ({
   month,
+  monthName: nameOf,
   household,
   format,
   currencyUnit,
@@ -409,7 +414,7 @@ export const SalaryForm = ({
   const id = useId();
   const partner = partnerOf(household);
   const me = meOf(household);
-  const name = monthName(month, false);
+  const name = nameOf(month);
   const parsed = parseSalaryDraft(value, format);
 
   const preview = (): ReactNode => {
@@ -491,8 +496,7 @@ export const SalaryForm = ({
             className={cn(chipOptionClass, "mt-3 pl-3.5")}
           >
             <CopySimpleIcon size={16} aria-hidden="true" />
-            Same as {monthName(previous.month, false)} ·{" "}
-            {money(previous.amount, household.currency)}
+            Same as {nameOf(previous.month)} · {money(previous.amount, household.currency)}
           </button>
         )}
         {shown !== null && (
@@ -522,8 +526,6 @@ export const plainForCopy = (minor: number, currency: string): string => {
   return (minor / 10 ** digits).toFixed(digits);
 };
 
-const shortMonth = (month: Month): string => monthName(month, false);
-
 export const NothingToSettle = ({
   reason,
   onClose,
@@ -546,6 +548,7 @@ export const NothingToSettle = ({
 export type SettleFormProps = {
   household: Household;
   months: readonly Month[];
+  monthName: (month: Month) => string;
   balance: Balance;
   purgeAt: number;
   notes: readonly string[];
@@ -560,6 +563,7 @@ export type SettleFormProps = {
 export const SettleForm = ({
   household,
   months,
+  monthName: nameOf,
   balance,
   purgeAt,
   notes,
@@ -570,7 +574,7 @@ export const SettleForm = ({
   onSettle,
   onClose,
 }: SettleFormProps): ReactElement => {
-  const covered = monthsSentence(months, shortMonth);
+  const covered = monthsSentence(months, nameOf);
   const owes = balance.kind === "owes" ? balance : null;
   const payer = household.partners.find((p) => p.id === owes?.from);
   const receiver = household.partners.find((p) => p.id === owes?.to);
@@ -584,6 +588,18 @@ export const SettleForm = ({
       }}
       footer={
         <>
+          <p className="flex gap-2 pb-1 text-[15px] leading-snug text-slate-800">
+            <LockSimpleIcon
+              size={20}
+              weight="bold"
+              className="mt-px shrink-0 text-slate-900"
+              aria-hidden="true"
+            />
+            <span>{settleLockText(months, purgeAt, nameOf, (at) => shortDate(at))}</span>
+          </p>
+          <button type="button" onClick={onClose} className={secondaryButtonClass}>
+            Cancel
+          </button>
           {freshness === "unchecked" ? (
             <button type="button" onClick={onCheckAgain} className={primaryButtonClass}>
               Check again
@@ -597,9 +613,6 @@ export const SettleForm = ({
               {freshness === "fresh" ? confirmLabel : "Checking the balance…"}
             </button>
           )}
-          <button type="button" onClick={onClose} className={ghostButtonClass}>
-            Cancel
-          </button>
         </>
       }
     >
@@ -643,13 +656,9 @@ export const SettleForm = ({
       </div>
       {months.length > 1 && (
         <p className="mt-4 text-sm text-slate-700">
-          Covers {months.map((m) => shortMonth(m)).join(", ")}.
+          Covers {oldestFirstMonths(months).map(nameOf).join(", ")}.
         </p>
       )}
-      <p className="mt-3 flex gap-2 text-[13px] leading-relaxed text-slate-600">
-        <LockSimpleIcon size={16} className="mt-0.5 shrink-0 text-slate-500" aria-hidden="true" />
-        <span>{settleLockText(months, purgeAt, shortMonth, (at) => shortDate(at))}</span>
-      </p>
       {notes.length > 0 && (
         <div className="mt-4 rounded-xl bg-slate-50 px-3.5 py-2.5">
           <h3 className={fieldLabelClass}>Not included</h3>

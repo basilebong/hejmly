@@ -32,9 +32,10 @@ export type Household = {
   partners: readonly [Partner, Partner];
 };
 
-export type ExpensesOverview = Household & { ledger: Ledger };
+export type ExpensesOverview = Household & { currentMonth: Month; ledger: Ledger };
 
 export type MonthDetail = Household & {
+  currentMonth: Month;
   summary: MonthSummary;
   expenses: Expense[];
   salaries: Salary[];

@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, test } from "bun:test";
 import {
   type Balance,
   computeLedger,
@@ -17,7 +17,7 @@ import {
   summarizeMonth,
 } from "@hejmly/app-expenses/shared";
 import { parseUserId } from "@hejmly/core/shared";
-import { MutationObserver, QueryClient } from "@tanstack/react-query";
+import { MutationObserver, onlineManager, QueryClient } from "@tanstack/react-query";
 
 import { ExpensesApiError } from "@/lib/expenses-api";
 import {
@@ -27,6 +27,7 @@ import {
   importMutation,
   monthLockLookup,
   monthQuery,
+  OFFLINE_MESSAGE,
   overviewQuery,
   removeExpenseMutation,
   setSalaryMutation,
@@ -43,7 +44,6 @@ const NOV = parseMonth("2026-11");
 const OCT = parseMonth("2026-10");
 const SEP = parseMonth("2026-09");
 const DEC = parseMonth("2026-12");
-const TODAY = parseDay("2026-12-06");
 const partners = [
   { id: A, name: "Basile", initial: "B" },
   { id: B, name: "Anna", initial: "A" },
@@ -67,6 +67,7 @@ const monthDetail = (expenses: Expense[]): MonthDetail => ({
   currency: "CHF",
   me: A,
   partners,
+  currentMonth: DEC,
   summary: summarizeMonth(
     NOV,
     [A, B],
@@ -106,7 +107,6 @@ const harness = (api: Partial<ExpensesApi>, online = true): Harness => {
       qc,
       api: { ...baseApi, ...api },
       online: () => online,
-      today: () => TODAY,
       notify: {
         error: (m) => errors.push(m),
         success: (m) => successes.push(m),
@@ -124,7 +124,10 @@ const LEDGER_EXPENSES: LedgerExpense[] = [
   { amount: 10000, paidBy: B, split: "equal", month: DEC },
 ];
 
-const overviewWith = (closed: { month: typeof NOV; status: MonthStatus }[] = []) => {
+const overviewWith = (
+  closed: { month: typeof NOV; status: MonthStatus }[] = [],
+  currentMonth = DEC,
+) => {
   const settledOnly = closed.flatMap((c) =>
     c.status.kind === "open" ? [] : [{ month: c.month, status: c.status }],
   );
@@ -132,7 +135,8 @@ const overviewWith = (closed: { month: typeof NOV; status: MonthStatus }[] = [])
     currency: "CHF",
     me: A,
     partners,
-    ledger: computeLedger([A, B], LEDGER_EXPENSES, [], settledOnly, DEC),
+    currentMonth,
+    ledger: computeLedger([A, B], LEDGER_EXPENSES, [], settledOnly, currentMonth),
   };
   return overview;
 };
@@ -147,6 +151,7 @@ const detailFor = (summary: MonthSummary): MonthDetail => ({
   currency: "CHF",
   me: A,
   partners,
+  currentMonth: DEC,
   summary,
   expenses: [],
   salaries: [],
@@ -176,6 +181,77 @@ describe("queries", () => {
 });
 
 describe("mutations", () => {
+  afterEach(() => onlineManager.setOnline(true));
+
+  test("offline, every write says so at once instead of waiting to run later", async () => {
+    onlineManager.setOnline(false);
+    const sent: string[] = [];
+    const record = (name: string) => () => {
+      sent.push(name);
+      return Promise.reject(new Error("sent"));
+    };
+    const { env, errors } = harness(
+      {
+        createExpense: record("create"),
+        updateExpense: record("update"),
+        deleteExpense: record("delete"),
+        setSalary: record("salary"),
+        settleMonth: record("settle"),
+        unsettleMonth: record("unsettle"),
+        settleAll: record("settleAll"),
+      },
+      false,
+    );
+    const input = {
+      date: parseDay("2026-11-04"),
+      description: "Lamp",
+      amount: 5000,
+      paidBy: A,
+      split: "equal" as const,
+    };
+    const runs = [
+      new MutationObserver(env.qc, createExpenseMutation(env)).mutate({ input, key: "k" }),
+      new MutationObserver(env.qc, updateExpenseMutation(env)).mutate({
+        id: parseExpenseId("e1"),
+        month: NOV,
+        input: { amount: 1 },
+      }),
+      new MutationObserver(env.qc, removeExpenseMutation(env)).mutate({
+        id: parseExpenseId("e1"),
+        month: NOV,
+      }),
+      new MutationObserver(env.qc, setSalaryMutation(env)).mutate({ month: NOV, amount: 1 }),
+      new MutationObserver(env.qc, settleMonthMutation(env)).mutate({
+        month: OCT,
+        expected: OCT_OWED,
+      }),
+      new MutationObserver(env.qc, unsettleMonthMutation(env)).mutate({ month: OCT }),
+      new MutationObserver(env.qc, settleAllMutation(env)).mutate({
+        expected: OCT_OWED,
+        months: [OCT],
+      }),
+      new MutationObserver(
+        env.qc,
+        importMutation({ ...env, api: { importRows: record("import") } }),
+      ).mutate({ input: { paidBy: A, rows: [] }, key: "k" }),
+    ];
+    const outcomes = await Promise.race([
+      Promise.allSettled(runs),
+      new Promise<"paused">((resolve) => setTimeout(() => resolve("paused"), 200)),
+    ]);
+    expect(outcomes === "paused" ? "paused" : outcomes.map((o) => o.status)).toEqual(
+      Array.from({ length: 8 }, () => "rejected"),
+    );
+    expect(sent).toEqual([]);
+    expect(errors).toEqual(Array.from({ length: 8 }, () => OFFLINE_MESSAGE));
+    expect(
+      env.qc
+        .getMutationCache()
+        .getAll()
+        .filter((m) => m.state.isPaused),
+    ).toEqual([]);
+  });
+
   test("every write is keyed so settle-up can wait for it to land", () => {
     const { env } = harness({});
     for (const options of [
@@ -353,6 +429,36 @@ describe("settle month", () => {
     expect(successes).toEqual(["October settled"]);
   });
 
+  test("settleability follows the server's current month, not the device's date", async () => {
+    const { env } = harness({ settleMonth: () => new Promise(() => {}) });
+    const nextYear = parseMonth("2027-01");
+    env.qc.setQueryData(OVERVIEW_KEY, overviewWith([], nextYear));
+    const m = new MutationObserver(env.qc, settleMonthMutation(env));
+    void m.mutate({ month: OCT, expected: OCT_OWED });
+    await tick();
+    expect(env.qc.getQueryData<ExpensesOverview>(OVERVIEW_KEY)?.ledger.settleable.months).toEqual([
+      DEC,
+      SEP,
+    ]);
+  });
+
+  test("a month from another year is named with its year", async () => {
+    const lastYear = parseMonth("2025-10");
+    const { env, successes } = harness({
+      settleMonth: () =>
+        Promise.resolve({
+          ...summarizeMonth(lastYear, [A, B], [], [], { kind: "open" }),
+          status: settledStatus({ kind: "even" }, 1),
+        }),
+    });
+    env.qc.setQueryData(OVERVIEW_KEY, overviewWith());
+    await new MutationObserver(env.qc, settleMonthMutation(env)).mutate({
+      month: lastYear,
+      expected: { kind: "even" },
+    });
+    expect(successes).toEqual(["October 2025 settled"]);
+  });
+
   test("a stale balance rolls both caches back and says so", async () => {
     const pending = deferred<MonthSummary>();
     const { env, errors } = harness({ settleMonth: () => pending.promise });
@@ -413,7 +519,7 @@ describe("undo settlement", () => {
     );
     pending.resolve({ ...monthOf(overview, OCT), status: { kind: "open" } });
     await run;
-    expect(successes).toEqual(["Settlement undone"]);
+    expect(successes).toEqual(["October settlement undone"]);
   });
 
   test("a month whose details are gone stays settled and says why", async () => {
@@ -434,12 +540,12 @@ describe("undo settlement", () => {
 });
 
 describe("settle all", () => {
-  test("settles every settleable month at once, each with its own balance", async () => {
+  test("settles the months the person saw at once, each with its own balance", async () => {
     const pending = deferred<MonthSummary[]>();
-    const sent: Balance[] = [];
+    const sent: [Balance, string[]][] = [];
     const { env, successes } = harness({
-      settleAll: (expected) => {
-        sent.push(expected);
+      settleAll: (expected, months) => {
+        sent.push([expected, [...months]]);
         return pending.promise;
       },
     });
@@ -447,10 +553,10 @@ describe("settle all", () => {
     env.qc.setQueryData(OVERVIEW_KEY, overview);
     env.qc.setQueryData(monthKey(SEP), detailFor(monthOf(overview, SEP)));
     const m = new MutationObserver(env.qc, settleAllMutation(env));
-    const run = m.mutate({ expected: overview.ledger.settleable.balance });
+    const run = m.mutate({ expected: overview.ledger.settleable.balance, months: [SEP, OCT] });
     await tick();
 
-    expect(sent).toEqual([{ kind: "owes", from: B, to: A, amount: 4000 }]);
+    expect(sent).toEqual([[{ kind: "owes", from: B, to: A, amount: 4000 }, [SEP, OCT]]]);
     const ledger = env.qc.getQueryData<ExpensesOverview>(OVERVIEW_KEY)?.ledger;
     expect(ledger?.months.map((s) => [s.month, s.status.kind])).toEqual([
       [DEC, "open"],
@@ -469,7 +575,7 @@ describe("settle all", () => {
       { ...monthOf(overview, SEP), status: settledStatus(monthOf(overview, SEP).balance, 1) },
     ]);
     await run;
-    expect(successes).toEqual(["October and September settled"]);
+    expect(successes).toEqual(["September and October settled"]);
   });
 
   test("a refusal rolls back and says what changed", async () => {
@@ -482,7 +588,7 @@ describe("settle all", () => {
     const overview = overviewWith();
     env.qc.setQueryData(OVERVIEW_KEY, overview);
     const m = new MutationObserver(env.qc, settleAllMutation(env));
-    await m.mutate({ expected: OCT_OWED }).catch(() => {});
+    await m.mutate({ expected: OCT_OWED, months: [SEP, OCT] }).catch(() => {});
     expect(env.qc.getQueryData(OVERVIEW_KEY)).toEqual(overview);
     expect(errors).toEqual(["The balance changed. Check the new amount and try again."]);
   });
@@ -498,7 +604,7 @@ describe("settle all", () => {
         ),
     });
     const m = new MutationObserver(env.qc, settleAllMutation(env));
-    await m.mutate({ expected: { kind: "even" } });
+    await m.mutate({ expected: { kind: "even" }, months: [SEP, OCT, NOV] });
     expect(successes).toEqual(["3 months settled"]);
   });
 
@@ -514,7 +620,7 @@ describe("settle all", () => {
       false,
     );
     const m = new MutationObserver(env.qc, settleAllMutation(env));
-    await m.mutate({ expected: { kind: "even" } }).catch(() => {});
+    await m.mutate({ expected: { kind: "even" }, months: [OCT] }).catch(() => {});
     expect(called).toBe(false);
     expect(errors).toEqual(["You're offline. Expenses need a connection to save."]);
   });
@@ -544,6 +650,27 @@ describe("locked months", () => {
       .catch(() => {});
     expect(env.qc.getQueryData<MonthDetail>(monthKey(NOV))?.expenses).toEqual([]);
     expect(errors).toEqual(["November is settled. Undo the settlement to change it."]);
+  });
+
+  test("an import refused because a month got settled says nothing was imported", async () => {
+    const { env, errors } = harness({});
+    env.qc.setQueryData(OVERVIEW_KEY, overviewWith());
+    const m = new MutationObserver(
+      env.qc,
+      importMutation({
+        ...env,
+        api: {
+          importRows: () =>
+            Promise.reject(
+              conflict({ kind: "month_locked", months: [{ month: OCT, status: "settled" }] }),
+            ),
+        },
+      }),
+    );
+    await m.mutate({ input: { paidBy: A, rows: [] }, key: "k" }).catch(() => {});
+    expect(errors).toEqual([
+      "Nothing was imported: October was settled meanwhile. Its rows are now greyed out.",
+    ]);
   });
 
   test("the lock lookup prefers the month's own cache, then the overview", () => {

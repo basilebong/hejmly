@@ -23,8 +23,12 @@ import {
   type CreateExpenseInput,
   FingerprintSchema,
   type ImportRow,
+  type Month,
+  type MonthSummary,
   parseDay,
   parseMonth,
+  settledStatus,
+  summarizeMonth,
 } from "../shared/index.ts";
 import { createExpensesAnnouncer, type ExpensesAnnouncer } from "./announcer.ts";
 import { createSettlementPurger } from "./purger.ts";
@@ -34,6 +38,16 @@ const ANNA = parseUserId("u_anna");
 const BASILE = parseUserId("u_basile");
 const OCT = parseMonth("2026-10");
 const NOV = parseMonth("2026-11");
+const DEC_2025 = parseMonth("2025-12");
+const TODAY = new Date("2026-12-10T12:00:00Z");
+const SETTLED_AT = new Date("2026-12-10T09:00:00Z").getTime();
+const DELETION = "Details are deleted on 17 Dec unless one of you undoes it.";
+
+const settled = (...months: Month[]): MonthSummary[] =>
+  months.map((month) => ({
+    ...summarizeMonth(month, [ANNA, BASILE], [], [], { kind: "open" }),
+    status: settledStatus({ kind: "even" }, SETTLED_AT),
+  }));
 const WINDOW_MS = 300;
 const GRACE_MS = 50;
 
@@ -96,6 +110,8 @@ const withAnnouncer = async (fn: (ctx: Ctx) => Promise<void>): Promise<void> => 
         service: expenses,
         push,
         dataPath: join(dir, "announce.db"),
+        timeZone: "Europe/Zurich",
+        now: () => TODAY,
         windowMs: WINDOW_MS,
         graceMs: GRACE_MS,
       });
@@ -299,22 +315,22 @@ describe("expenses announcer: new expenses", () => {
 describe("expenses announcer: settlements", () => {
   test("settling and reopening tell the other partner right away, one tag per month", async () => {
     await withAnnouncer(async (ctx) => {
-      await ctx.announcer.monthsSettled(ANNA, [NOV]);
+      await ctx.announcer.monthsSettled(ANNA, settled(NOV));
       expect(await messagesFor(ctx, "basile")).toEqual([
         {
           title: "Expenses",
-          body: "Anna settled November",
+          body: `Anna settled November. ${DELETION}`,
           tag: "expenses-settle-2026-11",
           url: "/expenses/2026-11",
         },
       ]);
       await ctx.announcer.monthReopened(ANNA, NOV);
-      await ctx.announcer.monthsSettled(BASILE, [OCT, NOV]);
+      await ctx.announcer.monthsSettled(BASILE, settled(NOV, OCT));
       expect(await messagesFor(ctx, "basile")).toEqual([
-        expect.objectContaining({ body: "Anna settled November" }),
+        expect.objectContaining({ body: `Anna settled November. ${DELETION}` }),
         {
           title: "Expenses",
-          body: "Anna reopened November",
+          body: "Anna undid the November settlement",
           tag: "expenses-settle-2026-11",
           url: "/expenses/2026-11",
         },
@@ -322,10 +338,21 @@ describe("expenses announcer: settlements", () => {
       expect(await messagesFor(ctx, "anna")).toEqual([
         {
           title: "Expenses",
-          body: "Basile settled October and November",
+          body: `Basile settled October and November. ${DELETION}`,
           tag: "expenses-settle-2026-10-2026-11",
           url: "/expenses",
         },
+      ]);
+    });
+  });
+
+  test("a month from another year is named with its year", async () => {
+    await withAnnouncer(async (ctx) => {
+      await ctx.announcer.monthsSettled(ANNA, settled(DEC_2025));
+      await ctx.announcer.monthReopened(ANNA, DEC_2025);
+      expect((await messagesFor(ctx, "basile")).map((m) => m.body)).toEqual([
+        `Anna settled December 2025. ${DELETION}`,
+        "Anna undid the December 2025 settlement",
       ]);
     });
   });
@@ -335,9 +362,11 @@ describe("expenses announcer: settlements", () => {
       await ctx.push.updatePreferences(BASILE, { expenses_added: false });
       await atWindowStart();
       await add(ctx, "Sofa", ANNA);
-      await ctx.announcer.monthsSettled(ANNA, [NOV]);
+      await ctx.announcer.monthsSettled(ANNA, settled(NOV));
       await waitForSends(ctx, 2);
-      expect(await messagesFor(ctx, "basile")).toMatchObject([{ body: "Anna settled November" }]);
+      expect(await messagesFor(ctx, "basile")).toMatchObject([
+        { body: `Anna settled November. ${DELETION}` },
+      ]);
 
       await ctx.push.updatePreferences(BASILE, { expenses_added: true, expenses_settled: false });
       await ctx.announcer.monthReopened(ANNA, NOV);
@@ -348,7 +377,7 @@ describe("expenses announcer: settlements", () => {
   test("someone outside the pair announces nothing", async () => {
     await withAnnouncer(async (ctx) => {
       const eve = parseUserId("u_eve");
-      await ctx.announcer.monthsSettled(eve, [NOV]);
+      await ctx.announcer.monthsSettled(eve, settled(NOV));
       await ctx.announcer.monthReopened(eve, NOV);
       expect(ctx.sent).toEqual([]);
     });
@@ -366,11 +395,16 @@ describe("expenses announcer: job store", () => {
           timeZone: "Europe/Zurich",
         });
         const dataPath = join(dir, "jobs.db");
-        const purger = createSettlementPurger({ service, dataPath, afterPurge: () => {} });
+        const purger = createSettlementPurger({
+          service,
+          dataPath,
+          cleanUp: () => ({ kind: "done" }),
+        });
         const announcer = createExpensesAnnouncer({
           service,
           push: { notify: async () => ({ kind: "ok", value: { sent: 0, removed: 0, failed: 0 } }) },
           dataPath,
+          timeZone: "Europe/Zurich",
         });
         await announcer.close();
         await purger.close();

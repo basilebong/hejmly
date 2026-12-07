@@ -1,4 +1,3 @@
-import { localDay } from "@hejmly/app-expenses/shared";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 
@@ -47,7 +46,6 @@ export const useExpensesCacheEnv = (): ExpensesCacheEnv & { api: ImportApi } => 
     qc,
     api: expensesApi,
     online: () => navigator.onLine,
-    today: () => localDay(new Date()),
     notify,
   };
 };

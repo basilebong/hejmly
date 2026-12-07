@@ -1,13 +1,13 @@
 import {
   type Balance,
   type CreateExpenseInput,
-  type Day,
   type Expense,
   type ExpenseId,
   type ExpensesOverview,
   expensesErrorMessage,
   type ImportInput,
   type ImportOutcome,
+  importRefusedMessage,
   ledgerLocks,
   type Month,
   type MonthDetail,
@@ -15,6 +15,7 @@ import {
   type MonthStatus,
   type MonthSummary,
   monthLock,
+  monthNamer,
   monthOf,
   monthsSentence,
   type Pair,
@@ -46,7 +47,7 @@ export type ExpensesApi = {
   setSalary: (month: Month, amount: number) => Promise<Salary>;
   settleMonth: (month: Month, expected: Balance) => Promise<MonthSummary>;
   unsettleMonth: (month: Month) => Promise<MonthSummary>;
-  settleAll: (expected: Balance) => Promise<MonthSummary[]>;
+  settleAll: (expected: Balance, months: readonly Month[]) => Promise<MonthSummary[]>;
 };
 
 export type ImportApi = {
@@ -63,7 +64,6 @@ export type ExpensesCacheEnv = {
   qc: QueryClient;
   api: ExpensesApi;
   online: () => boolean;
-  today: () => Day;
   notify: Notify;
 };
 
@@ -92,12 +92,24 @@ const refreshAfterSettle = (qc: QueryClient): void => {
   setTimeout(() => void qc.invalidateQueries({ queryKey: EXPENSES_KEY }), 0);
 };
 
-const shortMonth = (month: Month): string => monthName(month, false);
+const serverMonth = (qc: QueryClient): Month | null => {
+  const overview = qc.getQueryData<ExpensesOverview>(OVERVIEW_KEY);
+  if (overview !== undefined) return overview.currentMonth;
+  const detail = qc
+    .getQueriesData<MonthDetail>({ queryKey: EXPENSES_KEY })
+    .find(([key, data]) => key[1] === "month" && data !== undefined)?.[1];
+  return detail?.currentMonth ?? null;
+};
 
-const failureMessage = (error: unknown, fallback: string): string => {
+const namerFor = (qc: QueryClient): ((month: Month) => string) => {
+  const current = serverMonth(qc);
+  return current === null ? (month) => monthName(month, true) : monthNamer(current, monthName);
+};
+
+const failureMessage = (qc: QueryClient, error: unknown, fallback: string): string => {
   if (error instanceof OfflineError) return OFFLINE_MESSAGE;
   if (error instanceof ExpensesApiError && error.detail !== null) {
-    return expensesErrorMessage(error.detail, shortMonth) ?? fallback;
+    return expensesErrorMessage(error.detail, namerFor(qc)) ?? fallback;
   }
   return fallback;
 };
@@ -106,7 +118,7 @@ const failureHandler =
   (env: Pick<ExpensesCacheEnv, "qc" | "notify">, message: string) =>
   (error: unknown, _variables: unknown, context: Snapshot | undefined): void => {
     rollback(env.qc, context);
-    env.notify.error(failureMessage(error, message));
+    env.notify.error(failureMessage(env.qc, error, message));
   };
 
 const requireOnline = (env: ExpensesCacheEnv): void => {
@@ -169,7 +181,7 @@ const setOverviewStatus = (
       ? o
       : {
           ...o,
-          ledger: withMonthStatus(o.ledger, pairOf(o), month, status, monthOf(env.today())),
+          ledger: withMonthStatus(o.ledger, pairOf(o), month, status, o.currentMonth),
         },
   );
 };
@@ -215,6 +227,7 @@ export type CreateExpenseVariables = { input: CreateExpenseInput; key: string };
 export const createExpenseMutation = (env: ExpensesCacheEnv) =>
   mutationOptions<Expense, unknown, CreateExpenseVariables, Snapshot>({
     mutationKey: EXPENSES_KEY,
+    networkMode: "always",
     mutationFn: ({ input, key }) => {
       requireOnline(env);
       return env.api.createExpense(input, key);
@@ -256,6 +269,7 @@ export type UpdateExpenseVariables = { id: ExpenseId; month: Month; input: Updat
 export const updateExpenseMutation = (env: ExpensesCacheEnv) =>
   mutationOptions<Expense, unknown, UpdateExpenseVariables, Snapshot>({
     mutationKey: EXPENSES_KEY,
+    networkMode: "always",
     mutationFn: ({ id, input }) => {
       requireOnline(env);
       return env.api.updateExpense(id, input);
@@ -299,6 +313,7 @@ export type RemoveExpenseVariables = { id: ExpenseId; month: Month };
 export const removeExpenseMutation = (env: ExpensesCacheEnv) =>
   mutationOptions<void, unknown, RemoveExpenseVariables, Snapshot>({
     mutationKey: EXPENSES_KEY,
+    networkMode: "always",
     mutationFn: ({ id }) => {
       requireOnline(env);
       return env.api.deleteExpense(id);
@@ -324,6 +339,7 @@ export type SetSalaryVariables = { month: Month; amount: number };
 export const setSalaryMutation = (env: ExpensesCacheEnv) =>
   mutationOptions<Salary, unknown, SetSalaryVariables, Snapshot>({
     mutationKey: EXPENSES_KEY,
+    networkMode: "always",
     mutationFn: ({ month, amount }) => {
       requireOnline(env);
       return env.api.setSalary(month, amount);
@@ -349,6 +365,7 @@ export type SettleMonthVariables = { month: Month; expected: Balance };
 export const settleMonthMutation = (env: ExpensesCacheEnv) =>
   mutationOptions<MonthSummary, unknown, SettleMonthVariables, Snapshot>({
     mutationKey: EXPENSES_KEY,
+    networkMode: "always",
     mutationFn: ({ month, expected }) => {
       requireOnline(env);
       return env.api.settleMonth(month, expected);
@@ -363,7 +380,7 @@ export const settleMonthMutation = (env: ExpensesCacheEnv) =>
     },
     onSuccess: (summary) => {
       keepServerSummary(env.qc, summary);
-      env.notify.success(`${shortMonth(summary.month)} settled`);
+      env.notify.success(`${namerFor(env.qc)(summary.month)} settled`);
     },
     onError: failureHandler(env, "Couldn't settle the month. Try again."),
     onSettled: () => refreshAfterSettle(env.qc),
@@ -374,6 +391,7 @@ export type UnsettleMonthVariables = { month: Month };
 export const unsettleMonthMutation = (env: ExpensesCacheEnv) =>
   mutationOptions<MonthSummary, unknown, UnsettleMonthVariables, Snapshot>({
     mutationKey: EXPENSES_KEY,
+    networkMode: "always",
     mutationFn: ({ month }) => {
       requireOnline(env);
       return env.api.unsettleMonth(month);
@@ -387,25 +405,26 @@ export const unsettleMonthMutation = (env: ExpensesCacheEnv) =>
     },
     onSuccess: (summary) => {
       keepServerSummary(env.qc, summary);
-      env.notify.success("Settlement undone");
+      env.notify.success(`${namerFor(env.qc)(summary.month)} settlement undone`);
     },
     onError: failureHandler(env, "Couldn't undo the settlement. Try again."),
     onSettled: () => refreshAfterSettle(env.qc),
   });
 
-export type SettleAllVariables = { expected: Balance };
+export type SettleAllVariables = { expected: Balance; months: readonly Month[] };
 
 export const settleAllMutation = (env: ExpensesCacheEnv) =>
   mutationOptions<MonthSummary[], unknown, SettleAllVariables, Snapshot>({
     mutationKey: EXPENSES_KEY,
-    mutationFn: ({ expected }) => {
+    networkMode: "always",
+    mutationFn: ({ expected, months }) => {
       requireOnline(env);
-      return env.api.settleAll(expected);
+      return env.api.settleAll(expected, months);
     },
-    onMutate: async () => {
+    onMutate: async ({ months: seen }) => {
       if (!env.online()) return { restore: [] };
       const ledger = env.qc.getQueryData<ExpensesOverview>(OVERVIEW_KEY)?.ledger;
-      const months = ledger?.months.filter((s) => ledger.settleable.months.includes(s.month)) ?? [];
+      const months = ledger?.months.filter((s) => seen.includes(s.month)) ?? [];
       const context = await prepare(env, settlementKeys(months.map((s) => s.month)));
       const at = Date.now();
       for (const summary of months) {
@@ -420,7 +439,7 @@ export const settleAllMutation = (env: ExpensesCacheEnv) =>
       env.notify.success(
         `${monthsSentence(
           summaries.map((s) => s.month),
-          shortMonth,
+          namerFor(env.qc),
         )} settled`,
       );
     },
@@ -433,13 +452,20 @@ export type ImportVariables = { input: ImportInput; key: string };
 export const importMutation = (env: Omit<ExpensesCacheEnv, "api"> & { api: ImportApi }) =>
   mutationOptions<ImportOutcome, unknown, ImportVariables>({
     mutationKey: EXPENSES_KEY,
+    networkMode: "always",
     mutationFn: ({ input, key }) => {
       if (!env.online()) throw new OfflineError();
       return env.api.importRows(input, key);
     },
     onError: (error) =>
       env.notify.error(
-        failureMessage(error, "The import didn't go through. Your selection is still here."),
+        error instanceof ExpensesApiError && error.detail?.kind === "month_locked"
+          ? importRefusedMessage(error.detail.months, namerFor(env.qc))
+          : failureMessage(
+              env.qc,
+              error,
+              "The import didn't go through. Your selection is still here.",
+            ),
       ),
     onSettled: () => refreshAfterSettle(env.qc),
   });

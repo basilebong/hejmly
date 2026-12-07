@@ -96,13 +96,14 @@ const expensesAnnouncer = createExpensesAnnouncer({
   service: expensesService,
   push: pushService,
   dataPath: jobsDataPath,
+  timeZone: env.HEJMLY_TIMEZONE,
 });
 const settlementPurger = createSettlementPurger({
   service: expensesService,
   dataPath: jobsDataPath,
-  afterPurge: () => {
+  cleanUp: () => {
     pruneIdempotencyKeys(db, new Date());
-    checkpointWal(db);
+    return checkpointWal(db).busy ? { kind: "busy" } : { kind: "done" };
   },
 });
 
@@ -130,12 +131,12 @@ const shutdown = async (signal: NodeJS.Signals): Promise<void> => {
   if (shuttingDown) return;
   shuttingDown = true;
   console.info(`Hejmly server received ${signal}, shutting down`);
+  await server.stop();
   await settlementPurger.close();
   await expensesAnnouncer.close();
   await dueReminders.close();
   await announcer.close();
   await cleanup.close();
-  await server.stop();
   process.exit(0);
 };
 

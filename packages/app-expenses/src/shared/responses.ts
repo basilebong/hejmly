@@ -95,6 +95,7 @@ const HouseholdEntries = {
 
 export const OverviewResponseSchema = v.object({
   ...HouseholdEntries,
+  currentMonth: MonthSchema,
   ledger: v.object({
     balance: BalanceSchema,
     months: v.array(MonthSummarySchema),
@@ -107,6 +108,7 @@ export const OverviewResponseSchema = v.object({
 export const MonthResponseSchema = v.union([
   v.object({
     ...HouseholdEntries,
+    currentMonth: MonthSchema,
     summary: v.object({
       ...SummaryEntries,
       status: v.variant("kind", [OpenStatusSchema, SettledStatusSchema]),
@@ -117,6 +119,7 @@ export const MonthResponseSchema = v.union([
   }),
   v.object({
     ...HouseholdEntries,
+    currentMonth: MonthSchema,
     summary: v.object({ ...SummaryEntries, status: ArchivedStatusSchema }),
     expenses: v.tuple([]),
     salaries: v.tuple([]),

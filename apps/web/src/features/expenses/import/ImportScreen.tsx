@@ -36,8 +36,15 @@ export const ImportScreen = (): ReactElement => {
   );
 
   if (overview.data !== undefined) {
-    const { currency, me, partners } = overview.data;
-    return <ImportFlow household={{ currency, me, partners }} locks={locks} onLeave={leave} />;
+    const { currency, me, partners, currentMonth } = overview.data;
+    return (
+      <ImportFlow
+        household={{ currency, me, partners }}
+        currentMonth={currentMonth}
+        locks={locks}
+        onLeave={leave}
+      />
+    );
   }
 
   return (
@@ -79,10 +86,12 @@ export const ImportScreen = (): ReactElement => {
 
 const ImportFlow = ({
   household,
+  currentMonth,
   locks,
   onLeave,
 }: {
   household: Household;
+  currentMonth: Month;
   locks: ReadonlyMap<Month, MonthLock>;
   onLeave: () => void;
 }): ReactElement => {
@@ -219,6 +228,7 @@ const ImportFlow = ({
     return (
       <PickStep
         household={household}
+        currentMonth={currentMonth}
         owner={state.owner}
         defaultSplit={state.split}
         records={records}

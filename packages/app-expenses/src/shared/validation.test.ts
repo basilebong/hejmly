@@ -7,6 +7,7 @@ import {
   InputMonthSchema,
   MAX_IMPORT_ROWS,
   SalaryInputSchema,
+  SettleAllInputSchema,
   SettleInputSchema,
   UpdateExpenseInputSchema,
 } from "./validation.ts";
@@ -112,6 +113,19 @@ describe("SettleInputSchema", () => {
     expect(v.is(SettleInputSchema, { expected: { ...owes, amount: 1.5 } })).toBe(false);
     expect(v.is(SettleInputSchema, { expected: { ...owes, to: "u_a" } })).toBe(false);
     expect(v.is(SettleInputSchema, { expected: { kind: "settled" } })).toBe(false);
+  });
+});
+
+describe("SettleAllInputSchema", () => {
+  test("carries the months the person saw as well as the balance", () => {
+    const even = { kind: "even" };
+    expect(v.is(SettleAllInputSchema, { expected: even, months: ["2026-10", "2026-11"] })).toBe(
+      true,
+    );
+    expect(v.is(SettleAllInputSchema, { expected: even })).toBe(false);
+    expect(v.is(SettleAllInputSchema, { expected: even, months: [] })).toBe(false);
+    expect(v.is(SettleAllInputSchema, { expected: even, months: ["2026-13"] })).toBe(false);
+    expect(v.is(SettleAllInputSchema, { expected: even, months: ["1999-12"] })).toBe(false);
   });
 });
 

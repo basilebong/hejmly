@@ -33,8 +33,10 @@ import {
   parseExpenseId,
   parseMonth,
   type Salary,
+  type Settleable,
   SplitSchema,
   sameBalance,
+  sameSettleable,
   settledStatus,
   statusOf,
   summarizeMonth,
@@ -50,6 +52,7 @@ import {
 import { rowToClosedMonth, rowToExpense, rowToSalary, toPartner } from "./serialize.ts";
 
 export type ImportReceipt = ImportOutcome & { createdAt: number };
+export type PurgeReport = { months: Month[]; salaryMonths: Month[] };
 export type AddedExpense = { id: ExpenseId; month: Month };
 
 export type ExpensesService = {
@@ -74,14 +77,11 @@ export type ExpensesService = {
   settleMonth(
     viewer: UserId,
     month: Month,
-    expected: Balance | null,
+    expected: Balance,
   ): Promise<Result<MonthSummary, ExpensesError>>;
-  settleAll(
-    viewer: UserId,
-    expected: Balance | null,
-  ): Promise<Result<MonthSummary[], ExpensesError>>;
+  settleAll(viewer: UserId, seen: Settleable): Promise<Result<MonthSummary[], ExpensesError>>;
   unsettleMonth(viewer: UserId, month: Month): Promise<Result<MonthSummary, ExpensesError>>;
-  purgeDue(now: Date): Promise<Result<Month[], ExpensesError>>;
+  purgeDue(now: Date): Promise<Result<PurgeReport, ExpensesError>>;
 };
 
 export type ExpensesServiceOptions = {
@@ -262,18 +262,20 @@ export const createExpensesService = (
       return read((tx) => {
         const a = access(tx, viewer);
         if (a.kind === "err") return a;
+        const current = currentMonth(at);
         const ledger = computeLedger(
           a.value.pair,
           readLedgerExpenses(tx),
           readSalaries(tx),
           readClosed(tx),
-          currentMonth(at),
+          current,
         );
-        return ok({ ...a.value.household, ledger });
+        return ok({ ...a.value.household, currentMonth: current, ledger });
       });
     },
 
     async month(viewer, month) {
+      const at = now();
       return read((tx) => {
         const a = access(tx, viewer);
         if (a.kind === "err") return a;
@@ -310,6 +312,7 @@ export const createExpensesService = (
         );
         return ok({
           ...a.value.household,
+          currentMonth: currentMonth(at),
           summary,
           expenses,
           salaries,
@@ -520,14 +523,14 @@ export const createExpensesService = (
         if (settleability.kind !== "settleable") {
           return err({ kind: "month_not_settleable", month, reason: settleability.kind });
         }
-        if (expected !== null && !sameBalance(expected, settleability.balance)) {
+        if (!sameBalance(expected, settleability.balance)) {
           return err({ kind: "settlement_stale", expected, actual: settleability.balance });
         }
         return ok(insertSettlement(tx, viewer, summary, at));
       });
     },
 
-    async settleAll(viewer, expected) {
+    async settleAll(viewer, seen) {
       const at = now();
       return write((tx) => {
         const a = writeAccess(tx, viewer, at);
@@ -541,8 +544,12 @@ export const createExpensesService = (
         );
         const { settleable } = ledger;
         if (settleable.months.length === 0) return err({ kind: "nothing_to_settle" });
-        if (expected !== null && !sameBalance(expected, settleable.balance)) {
-          return err({ kind: "settlement_stale", expected, actual: settleable.balance });
+        if (!sameSettleable(seen, settleable)) {
+          return err({
+            kind: "settlement_stale",
+            expected: seen.balance,
+            actual: settleable.balance,
+          });
         }
         return ok(
           ledger.months
@@ -592,7 +599,34 @@ export const createExpensesService = (
             .where(eq(expensesSettlements.month, month))
             .run();
         }
-        return ok(due);
+        const latestArchived = tx
+          .select({ month: expensesSettlements.month })
+          .from(expensesSettlements)
+          .where(isNotNull(expensesSettlements.purgedAt))
+          .orderBy(desc(expensesSettlements.month))
+          .limit(1)
+          .all()[0];
+        if (latestArchived === undefined) return ok({ months: due, salaryMonths: [] });
+        const withExpenses = new Set(
+          tx
+            .selectDistinct({ month: expensesItems.month })
+            .from(expensesItems)
+            .where(lte(expensesItems.month, latestArchived.month))
+            .all()
+            .map((r) => r.month),
+        );
+        const salaryMonths = tx
+          .selectDistinct({ month: expensesSalaries.month })
+          .from(expensesSalaries)
+          .where(lte(expensesSalaries.month, latestArchived.month))
+          .all()
+          .filter((r) => !withExpenses.has(r.month))
+          .map((r) => parseMonth(r.month))
+          .sort(oldestFirst);
+        for (const month of salaryMonths) {
+          tx.delete(expensesSalaries).where(eq(expensesSalaries.month, month)).run();
+        }
+        return ok({ months: due, salaryMonths });
       });
     },
   };

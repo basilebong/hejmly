@@ -2,22 +2,31 @@ import { describe, expect, test } from "bun:test";
 import { parseUserId } from "@hejmly/core/shared";
 import { parseDay, parseMonth } from "./calendar.ts";
 import type { ExpensesError } from "./errors.ts";
-import { computeLedger, type LedgerExpense, SETTLEMENT_RETENTION_MS } from "./ledger.ts";
+import {
+  type Balance,
+  computeLedger,
+  type LedgerExpense,
+  SETTLEMENT_RETENTION_MS,
+} from "./ledger.ts";
 import {
   balanceHeadline,
   defaultExpenseDay,
   diffExpense,
   expensesErrorMessage,
+  importRefusedMessage,
   loadProblem,
   lockedDateMessage,
   monthEntries,
+  monthNamer,
+  monthOutcomeText,
   monthShareText,
   monthStatusLabel,
   monthsSentence,
+  notSettleableMessage,
   ratioPercent,
+  restText,
   salaryNudge,
   settleLockText,
-  settlementText,
   settleUpNotes,
   settleUpState,
   shareLine,
@@ -238,6 +247,26 @@ describe("settleUpState", () => {
     });
   });
 
+  test("lists months oldest first", () => {
+    const sep = parseMonth("2026-09");
+    const ledger = computeLedger(
+      pair,
+      [
+        { amount: 1000, paidBy: A, split: "equal", month: sep },
+        { amount: 1000, paidBy: A, split: "equal", month: OCT },
+        { amount: 1000, paidBy: A, split: "income", month: parseMonth("2026-08") },
+        { amount: 1000, paidBy: A, split: "income", month: NOV },
+      ],
+      [],
+      [],
+      DEC,
+    );
+    expect(settleUpState(ledger, DEC)).toMatchObject({
+      months: [sep, OCT],
+      waiting: [parseMonth("2026-08"), NOV],
+    });
+  });
+
   test("a month that is still running is not ended even while it waits for salaries", () => {
     const ledger = computeLedger(
       pair,
@@ -257,7 +286,7 @@ describe("settleUpState", () => {
   test("notes say when each left-out month can be settled", () => {
     expect(settleUpNotes({ notEnded: [DEC], waiting: [NOV, OCT] }, name)).toEqual([
       "2026-12 can be settled once it's over.",
-      "2026-11 and 2026-10 can be settled once both salaries are in.",
+      "2026-10 and 2026-11 can be settled once both salaries are in.",
     ]);
     expect(settleUpNotes({ notEnded: [], waiting: [] }, name)).toEqual([]);
   });
@@ -267,27 +296,86 @@ describe("settleLockText", () => {
   const name = (m: string) => m;
   const date = (at: number) => `day ${at}`;
 
-  test("says what settling locks, when the details go and what stays", () => {
+  test("says what settling locks, when the app deletes the details and how long backups keep them", () => {
     expect(settleLockText([OCT], 7, name, date)).toBe(
-      "Settling locks 2026-10. Its expenses and salaries are deleted on day 7; the total and who paid whom stay. Until then you can undo it.",
+      "Settling locks 2026-10 and deletes its expenses and salaries on day 7; backups keep them up to 30 more days. You can undo it until then.",
     );
-    expect(settleLockText([OCT, NOV], 7, name, date)).toBe(
-      "Settling locks 2026-10 and 2026-11. Their expenses and salaries are deleted on day 7; the totals and who paid whom stay. Until then you can undo it.",
+    expect(settleLockText([NOV, OCT], 7, name, date)).toBe(
+      "Settling locks 2026-10 and 2026-11, and deletes their expenses and salaries on day 7; backups keep them up to 30 more days. You can undo it until then.",
+    );
+    expect(settleLockText([parseMonth("2026-09"), OCT, NOV], 7, name, date)).toBe(
+      "Settling locks 3 months and deletes their expenses and salaries on day 7; backups keep them up to 30 more days. You can undo it until then.",
     );
   });
 });
 
-describe("settlementText", () => {
+describe("monthOutcomeText", () => {
   const fmt = (n: number) => `CHF ${n}`;
 
-  test("says who paid whom, from the viewer's side", () => {
-    expect(settlementText({ kind: "owes", from: B, to: A, amount: 5 }, household(), fmt)).toBe(
-      "Anna paid you CHF 5",
+  test("describes what the month itself came to, from the viewer's side, not a payment", () => {
+    expect(monthOutcomeText({ kind: "owes", from: B, to: A, amount: 5 }, household(), fmt)).toBe(
+      "Anna owed you CHF 5 for this month",
     );
-    expect(settlementText({ kind: "owes", from: A, to: B, amount: 5 }, household(), fmt)).toBe(
-      "You paid Anna CHF 5",
+    expect(monthOutcomeText({ kind: "owes", from: A, to: B, amount: 5 }, household(), fmt)).toBe(
+      "You owed Anna CHF 5 for this month",
     );
-    expect(settlementText({ kind: "even" }, household(), fmt)).toBe("Even: nothing was owed");
+    expect(monthOutcomeText({ kind: "even" }, household(), fmt)).toBe("Even");
+  });
+});
+
+describe("restText", () => {
+  const fmt = (n: number) => `CHF ${n}`;
+
+  test("says what the headline holds beyond what can be settled now", () => {
+    const owes = (from: typeof A, to: typeof A): Balance => ({ kind: "owes", from, to, amount: 7 });
+    expect(restText(owes(A, B), household(), fmt)).toBe(
+      "In months you can't settle yet, you owe Anna CHF 7.",
+    );
+    expect(restText(owes(B, A), household(), fmt)).toBe(
+      "In months you can't settle yet, Anna owes you CHF 7.",
+    );
+    expect(restText({ kind: "even" }, household(), fmt)).toBeNull();
+  });
+});
+
+describe("monthNamer", () => {
+  const format = (m: string, withYear: boolean) => (withYear ? `${m} with year` : m);
+
+  test("adds the year only to months outside the current year", () => {
+    const name = monthNamer(DEC, format);
+    expect(name(NOV)).toBe("2026-11");
+    expect(name(parseMonth("2025-12"))).toBe("2025-12 with year");
+    expect(name(parseMonth("2027-01"))).toBe("2027-01 with year");
+  });
+});
+
+describe("notSettleableMessage", () => {
+  test("says why a month can't be settled", () => {
+    const name = (m: string) => m;
+    expect(notSettleableMessage(NOV, "settled", name)).toBe("2026-11 is already settled.");
+    expect(notSettleableMessage(NOV, "waiting", name)).toBe(
+      "2026-11 can be settled once both salaries are in.",
+    );
+  });
+});
+
+describe("importRefusedMessage", () => {
+  test("says nothing was imported, which months were settled meanwhile, and what changed", () => {
+    const name = (m: string) => m;
+    expect(importRefusedMessage([{ month: OCT, status: "settled" }], name)).toBe(
+      "Nothing was imported: 2026-10 was settled meanwhile. Its rows are now greyed out.",
+    );
+    expect(
+      importRefusedMessage(
+        [
+          { month: NOV, status: "settled" },
+          { month: OCT, status: "archived" },
+        ],
+        name,
+      ),
+    ).toBe(
+      "Nothing was imported: 2026-10 and 2026-11 were settled meanwhile. Their rows are now greyed out.",
+    );
   });
 });
 
@@ -446,10 +534,11 @@ describe("defaultExpenseDay", () => {
 });
 
 describe("monthsSentence", () => {
-  test("names up to two months, then counts", () => {
+  test("names up to two months, oldest first, then counts", () => {
     const name = (m: string) => m;
     expect(monthsSentence([NOV], name)).toBe("2026-11");
     expect(monthsSentence([OCT, NOV], name)).toBe("2026-10 and 2026-11");
+    expect(monthsSentence([NOV, OCT], name)).toBe("2026-10 and 2026-11");
     expect(monthsSentence([OCT, NOV, parseMonth("2026-12")], name)).toBe("3 months");
   });
 });

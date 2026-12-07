@@ -4,10 +4,13 @@ import {
   InputMonthSchema,
   loadProblem,
   type Month,
-  monthOf,
+  type MonthDetail,
+  monthNamer,
   monthSettleability,
   monthUnsettleability,
+  notSettleableMessage,
   settleUpNotes,
+  type UnsettleableReason,
 } from "@hejmly/app-expenses/shared";
 import {
   ArchivedMonthView,
@@ -25,7 +28,8 @@ import {
 import { ArrowLeftIcon, ReceiptIcon, WarningCircleIcon } from "@phosphor-icons/react";
 import { useIsMutating, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { type ReactElement, useRef, useState } from "react";
+import { type ReactElement, useEffect, useRef, useState } from "react";
+import { toast } from "sonner";
 import * as v from "valibot";
 
 import { AppFrame } from "@/components/AppFrame";
@@ -102,6 +106,12 @@ type Open =
   | { kind: "settle" }
   | { kind: "undo" };
 
+const settleBlocked = (data: MonthDetail | undefined): UnsettleableReason | null => {
+  if (data === undefined) return null;
+  const settleability = monthSettleability(data.summary, data.currentMonth);
+  return settleability.kind === "settleable" ? null : settleability.kind;
+};
+
 const MonthDetailScreen = ({ month }: { month: Month }): ReactElement => {
   const env = useExpensesCacheEnv();
   const today = useToday();
@@ -129,6 +139,14 @@ const MonthDetailScreen = ({ month }: { month: Month }): ReactElement => {
   };
   const trigger = (): HTMLElement | null =>
     document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  const blocked = settleBlocked(detail.data);
+  const currentMonth = detail.data?.currentMonth;
+
+  useEffect(() => {
+    if (open.kind !== "settle" || blocked === null || currentMonth === undefined) return;
+    setOpen({ kind: "none" });
+    toast.info(notSettleableMessage(month, blocked, monthNamer(currentMonth, monthName)));
+  }, [open.kind, blocked, month, currentMonth]);
 
   if (detail.isPending) {
     return (
@@ -160,8 +178,9 @@ const MonthDetailScreen = ({ month }: { month: Month }): ReactElement => {
     );
   }
 
-  const name = monthName(month, false);
-  const settleability = monthSettleability(data.summary, monthOf(today));
+  const nameOf = monthNamer(data.currentMonth, monthName);
+  const name = nameOf(month);
+  const settleability = monthSettleability(data.summary, data.currentMonth);
   const locked = status.kind === "settled";
   const undoable =
     status.kind === "settled" && monthUnsettleability(status, new Date()).kind === "unsettleable";
@@ -172,8 +191,7 @@ const MonthDetailScreen = ({ month }: { month: Month }): ReactElement => {
           kind: "open",
           note:
             settleability.kind === "waiting"
-              ? (settleUpNotes({ notEnded: [], waiting: [month] }, (m) => monthName(m, false))[0] ??
-                null)
+              ? (settleUpNotes({ notEnded: [], waiting: [month] }, nameOf)[0] ?? null)
               : null,
         };
   const addExpense = (target: HTMLElement): void =>
@@ -266,6 +284,7 @@ const MonthDetailScreen = ({ month }: { month: Month }): ReactElement => {
       <ExpenseDrawer
         env={env}
         household={data}
+        currentMonth={data.currentMonth}
         target={open.kind === "expense" ? open.target : null}
         onClose={close}
         onClosed={restoreFocus}
@@ -274,6 +293,7 @@ const MonthDetailScreen = ({ month }: { month: Month }): ReactElement => {
       <SalaryDrawer
         env={env}
         household={data}
+        currentMonth={data.currentMonth}
         month={open.kind === "salary" ? month : null}
         onClose={close}
         onClosed={restoreFocus}
@@ -281,6 +301,7 @@ const MonthDetailScreen = ({ month }: { month: Month }): ReactElement => {
       <SettleMonthDrawer
         env={env}
         household={data}
+        currentMonth={data.currentMonth}
         month={month}
         balance={
           open.kind === "settle" && settleability.kind === "settleable"
@@ -296,6 +317,7 @@ const MonthDetailScreen = ({ month }: { month: Month }): ReactElement => {
       />
       <UndoSettlementDrawer
         env={env}
+        currentMonth={data.currentMonth}
         month={month}
         open={open.kind === "undo"}
         onClose={close}

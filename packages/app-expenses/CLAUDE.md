@@ -56,7 +56,15 @@ Shared expenses for a household of exactly two people: a **50/50** list and a
   month in `HEJMLY_TIMEZONE`, via `dayInZone` and the injected `now`), has
   expenses and nothing waiting; `monthSettleability` decides it for both the
   server's errors and the UI's disabled states. Settle requests carry the
-  balance the person saw; a mismatch is `settlement_stale` (409).
+  balance the person saw; settle-all also carries the months they saw
+  (`SettleAllInput`). Unless the balance (and, for settle-all, the set of
+  months, `sameSettleable`) still matches, it is `settlement_stale` (409). The
+  MCP settle tools require the same `expected` (and `months`); there is no
+  "settle whatever is there" call.
+- **One clock.** The overview and month responses carry the server's
+  `currentMonth` (in `HEJMLY_TIMEZONE`). The web uses it for every
+  settleability check, optimistic ledger update and year-aware month name;
+  the device's date only picks the default date of a new expense.
 - **Settled months are locked.** Every write that touches a settled or
   archived month (create, update from or to it, remove, import, salary) is
   `month_locked` (409); `lockedAmong` in the service is the one check.
@@ -67,11 +75,24 @@ Shared expenses for a household of exactly two people: a **50/50** list and a
   over `duplicate`: after a purge the fingerprints are gone).
 - **Settled details are purged.** `SETTLEMENT_RETENTION_MS` (7 days) after
   settling, `purgeDue` deletes the month's `expenses_items` and
-  `expenses_salaries` and sets `purged_at`. What stays is a tombstone: month,
-  `settled_at`, `purged_at`, `total` and the settlement. It is idempotent and
-  not viewer-scoped. After a purge, `apps/server` prunes idempotency rows older
-  than 24 h (they hold JSON response bodies) and truncates the WAL; core turns
-  on `secure_delete`, so freed pages are overwritten. Logs name months only.
+  `expenses_salaries` and sets `purged_at`. It also deletes the salaries of
+  months that have no expenses (they can never be settled) on or before the
+  latest archived month. What stays is a tombstone: month, `settled_at`,
+  `purged_at`, `total` and the settlement. The tombstone's direction columns
+  keep both partners' `user` rows alive (`ON DELETE RESTRICT`); that is by
+  design, not a leak to fix. `purgeDue` is idempotent and not viewer-scoped.
+  After a purge, `apps/server` prunes idempotency rows older than 24 h (they
+  hold JSON response bodies) and truncates the WAL with `checkpointWal`, which
+  runs with a zero busy timeout and reports `busy` when a reader holds the
+  WAL. The purger retries that cleanup on every later tick, and once at
+  startup, until it reports done. Core turns on `secure_delete`, so freed pages
+  are overwritten. Logs name months only.
+- **Backups outlive the purge.** Litestream (`litestream.yml`,
+  `retention: 720h`) keeps snapshots and WAL for 30 days, so purged details
+  stay in backups up to 30 more days. Every place that tells people about
+  the deletion (the settle drawers, the settled and archived views,
+  `SETTLE_WARNING` in the MCP tools, the README) says both: "deleted from the
+  app 7 days after settling; backups keep them up to 30 more days".
 - **CSV never reaches the server.** The browser decodes, parses, maps and
   fingerprints the file (`decodeCsv` → `parseCsv` → `applyMapping` →
   `fingerprintDebits`). For the duplicate check it downloads the payer's
@@ -103,7 +124,8 @@ Shared expenses for a household of exactly two people: a **50/50** list and a
   percentages (`redactWeights`). `expenses__set_my_salary` writes only the
   caller's own salary. `expenses__settle_month` / `expenses__settle_all` are
   destructive: their descriptions say settling locks the month, deletes its
-  details 7 days later and needs the user's confirmation. Descriptions in
+  details from the app 7 days later (backups keep them up to 30 more days)
+  and needs the user's confirmation. Descriptions in
   tool output are JSON-quoted, and the model is told they are untrusted bank
   text. Amounts come in as decimal strings through `parseMoneyInput` and are
   re-validated with the HTTP schemas.
@@ -113,12 +135,17 @@ Shared expenses for a household of exactly two people: a **50/50** list and a
   grocery's announcer: one push per person per minute window, sent a few
   seconds after it closes, counting that person's expenses from the window
   that still exist (`addedBetween`), one tag per window, never sent twice.
-  Settle month, settle all and reopen (`expenses_settled`) are sent at once
-  with the tag `expenses-settle-<months>`, so a later message about the same
-  month replaces the earlier one. `POST /items`, `POST /imports` (only when
-  it created rows) and the settle/unsettle routes AND the matching MCP tools
-  call the announcer after the write; a failed announcement is logged and
-  never fails the write. **Privacy:** a notification names only the actor
+  Settle month, settle all and undo (`expenses_settled`) are sent at once.
+  Settling or undoing one month uses the tag `expenses-settle-<month>`, so a
+  later message about that month replaces the earlier one; settle-all sends
+  one push with one combined tag for all its months
+  (`expenses-settle-<first>-<last>`), which does not replace the per-month
+  ones. The settle push names the day the details are deleted, in
+  `HEJMLY_TIMEZONE`. `POST /items`, `POST /imports` (only when it created
+  rows) and the settle/unsettle routes AND the matching MCP tools call the
+  announcer after the write. Settle and undo announcements run in the
+  background (`inBackground`): the response never waits for the push, and a
+  failed announcement is logged and never fails the write. **Privacy:** a notification names only the actor
   and month names (`src/server/announce.ts`), never an amount, description
   or salary: it shows on lock screens. The announcer and the purger share
   `apps/server`'s `jobsDataPath` (one Bunqueue `dataPath` per process).
@@ -126,4 +153,6 @@ Shared expenses for a household of exactly two people: a **50/50** list and a
   `"deferred"`. bun:sqlite transactions are synchronous in Drizzle, so the
   callback must not `await`.
 - **Migrations.** Generate them with `bun run db:generate`; never hand-write
-  them.
+  them. Migration 0017 drops `expenses_transfers`; `scripts/migrate.ts`
+  refuses to run it while that table still has rows, so old settle-up
+  history is never dropped silently.

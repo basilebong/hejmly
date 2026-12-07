@@ -82,4 +82,44 @@ describe("scripts/migrate.ts", () => {
     expect(after.query("SELECT id FROM grocery_items").all()).toEqual([{ id: "g1" }]);
     after.close();
   });
+
+  test("refuses to drop settle-up transfers that hold history, and changes nothing", () => {
+    const dbPath = migratedThrough(16);
+    const raw = new Database(dbPath);
+    raw.exec(
+      "INSERT INTO expenses_transfers (id,date,from_user_id,to_user_id,amount,created_at) VALUES ('t1','2026-11-30','u_a','u_b',5000,1)",
+    );
+    const appliedBefore = raw.query("SELECT COUNT(*) AS n FROM __drizzle_migrations").get();
+    raw.close();
+
+    const run = runMigrate(dbPath);
+    const stderr = run.stderr.toString();
+
+    expect(run.exitCode).not.toBe(0);
+    expect(stderr).toContain("expenses_transfers");
+    expect(stderr).toContain("1 settle-up transfer");
+    expect(stderr).toContain("lost");
+
+    const after = new Database(dbPath);
+    expect(after.query("SELECT COUNT(*) AS n FROM __drizzle_migrations").get()).toEqual(
+      appliedBefore,
+    );
+    expect(after.query("SELECT id FROM expenses_transfers").all()).toEqual([{ id: "t1" }]);
+    after.close();
+  });
+
+  test("an empty transfers table is dropped as planned", () => {
+    const dbPath = migratedThrough(16);
+    const run = runMigrate(dbPath);
+    expect(run.exitCode).toBe(0);
+    const after = new Database(dbPath);
+    expect(
+      after
+        .query(
+          "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'expenses_transfers'",
+        )
+        .all(),
+    ).toEqual([]);
+    after.close();
+  });
 });

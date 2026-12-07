@@ -93,3 +93,15 @@ export const BalanceInputSchema = v.variant("kind", [
 
 export const SettleInputSchema = v.object({ expected: BalanceInputSchema });
 export type SettleInput = v.InferOutput<typeof SettleInputSchema>;
+
+const MAX_SETTLE_MONTHS = 100 * 12;
+
+export const SettleAllInputSchema = v.object({
+  expected: BalanceInputSchema,
+  months: v.pipe(
+    v.array(InputMonthSchema),
+    v.minLength(1, "Pick at least one month"),
+    v.maxLength(MAX_SETTLE_MONTHS),
+  ),
+});
+export type SettleAllInput = v.InferOutput<typeof SettleAllInputSchema>;
