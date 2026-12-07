@@ -1,6 +1,6 @@
 import {
-  afterRemovingTransfer,
   amountForInput,
+  type Balance,
   type CreateExpenseInput,
   type Day,
   decimalSeparatorFor,
@@ -15,10 +15,13 @@ import {
   type MonthDetail,
   meOf,
   minorDigits,
+  monthNamer,
   monthOf,
+  monthsSentence,
   partnerOf,
+  SETTLEMENT_RETENTION_MS,
+  settleUpNotes,
   settleUpState,
-  type Transfer,
   type Weights,
 } from "@hejmly/app-expenses/shared";
 import {
@@ -27,9 +30,10 @@ import {
   money,
   moneyParts,
   monthName,
+  NothingToSettle,
   SalaryForm,
-  SettleHistoryList,
-  SettleUpForm,
+  SettleForm,
+  settleUpReason,
 } from "@hejmly/app-expenses/ui";
 import { type QueryClient, useMutation, useQuery } from "@tanstack/react-query";
 import { type ReactElement, useState } from "react";
@@ -39,12 +43,14 @@ import { ConfirmDrawer } from "@/components/ConfirmDrawer";
 import { FormDrawer } from "@/components/FormDrawer";
 import {
   createExpenseMutation,
-  createTransferMutation,
   type ExpensesCacheEnv,
+  monthLockLookup,
   monthQuery,
   removeExpenseMutation,
-  removeTransferMutation,
   setSalaryMutation,
+  settleAllMutation,
+  settleMonthMutation,
+  unsettleMonthMutation,
   updateExpenseMutation,
 } from "./cache.ts";
 import { monthKey, OVERVIEW_KEY } from "./keys.ts";
@@ -94,6 +100,7 @@ const inputOf = (expense: Expense): CreateExpenseInput => ({
 type ExpenseDrawerProps = {
   env: ExpensesCacheEnv;
   household: Household;
+  currentMonth: Month;
   target: ExpenseTarget | null;
   onClose: () => void;
   onClosed: () => void;
@@ -103,6 +110,7 @@ type ExpenseDrawerProps = {
 export const ExpenseDrawer = ({
   env,
   household,
+  currentMonth,
   target,
   onClose,
   onClosed,
@@ -155,6 +163,8 @@ export const ExpenseDrawer = ({
             currencyUnit={currencyUnitFor(household.currency)}
             initial={draftFor(shown, household, format)}
             weightsFor={weightsLookup(env.qc)}
+            lockOf={monthLockLookup(env.qc)}
+            monthName={monthNamer(currentMonth, monthName)}
             importedOn={
               shown.kind === "edit" && shown.expense.origin === "import"
                 ? localDay(new Date(shown.expense.createdAt))
@@ -199,6 +209,7 @@ export const ExpenseDrawer = ({
 type SalaryDrawerProps = {
   env: ExpensesCacheEnv;
   household: Household;
+  currentMonth: Month;
   month: Month | null;
   onClose: () => void;
   onClosed: () => void;
@@ -208,6 +219,7 @@ type SalaryDrawerProps = {
 export const SalaryDrawer = ({
   env,
   household,
+  currentMonth,
   month,
   onClose,
   onClosed,
@@ -217,13 +229,14 @@ export const SalaryDrawer = ({
   if (month !== null && month !== last) setLast(month);
   const shown = month ?? last;
   const detail = useQuery({
-    ...monthQuery(env, shown ?? monthOf(localDay(new Date()))),
+    ...monthQuery(env, shown ?? currentMonth),
     enabled: shown !== null && month !== null,
   });
   const save = useMutation(setSalaryMutation(env));
   const me = meOf(household);
   const partner = partnerOf(household);
-  const name = shown === null ? "" : monthName(shown, false);
+  const nameOf = monthNamer(currentMonth, monthName);
+  const name = shown === null ? "" : nameOf(shown);
 
   return (
     <FormDrawer
@@ -242,6 +255,7 @@ export const SalaryDrawer = ({
         <SalaryForm
           key={shown}
           month={shown}
+          monthName={nameOf}
           household={household}
           format={moneyFormatFor(household.currency)}
           currencyUnit={currencyUnitFor(household.currency)}
@@ -260,17 +274,6 @@ export const SalaryDrawer = ({
   );
 };
 
-type SettleUpDrawerProps = {
-  env: ExpensesCacheEnv;
-  overview: ExpensesOverview;
-  today: Day;
-  open: boolean;
-  balance: BalanceFreshness;
-  onCheckAgain: () => void;
-  onClose: () => void;
-  onClosed: () => void;
-};
-
 const copyAmount = async (plain: string): Promise<void> => {
   try {
     await navigator.clipboard.writeText(plain);
@@ -280,116 +283,163 @@ const copyAmount = async (plain: string): Promise<void> => {
   }
 };
 
+const PAY_FIRST = "Hejmly doesn't move money. Pay in your banking app, then settle here.";
+
+const purgeFromNow = (): number => Date.now() + SETTLEMENT_RETENTION_MS;
+
+type SettleUpDrawerProps = {
+  env: ExpensesCacheEnv;
+  overview: ExpensesOverview;
+  open: boolean;
+  balance: BalanceFreshness;
+  onCheckAgain: () => void;
+  onClose: () => void;
+  onClosed: () => void;
+};
+
 export const SettleUpDrawer = ({
   env,
   overview,
-  today,
   open,
   balance,
   onCheckAgain,
   onClose,
   onClosed,
 }: SettleUpDrawerProps): ReactElement => {
-  const record = useMutation(createTransferMutation(env));
-  const state = settleUpState(overview.ledger);
+  const settle = useMutation(settleAllMutation(env));
+  const nameOf = monthNamer(overview.currentMonth, monthName);
+  const state = settleUpState(overview.ledger, overview.currentMonth);
+  const title = state.kind === "nothing" ? "Nothing to settle" : "Settle up";
+  const [lastTitle, setLastTitle] = useState(title);
+  if (open && title !== lastTitle) setLastTitle(title);
+  const shownTitle = open ? title : lastTitle;
   return (
     <FormDrawer
       open={open}
-      title={state.kind === "even" ? "You're even" : "Settle up"}
+      title={shownTitle}
       description={
-        state.kind === "even"
-          ? "Nothing to settle right now."
-          : state.from === overview.me
-            ? "Hejmly doesn't move money. Make the transfer in your banking app, then record it here."
-            : `Hejmly doesn't move money. When ${partnerOf(overview).name}'s transfer arrives, record it here.`
+        shownTitle === "Settle up" ? PAY_FIRST : "Months can be settled once they have ended."
       }
       onClose={onClose}
       onClosed={onClosed}
     >
-      <SettleUpForm
-        state={state}
-        household={overview}
-        today={today}
-        balance={balance}
-        onCheckAgain={onCheckAgain}
-        onCopy={(plain) => void copyAmount(plain)}
-        onRecord={(date) => {
-          if (state.kind !== "ready") return;
-          record.mutate(
-            {
-              input: { date, from: state.from, to: state.to, amount: state.amount },
-              key: newKey(),
-            },
-            { onSuccess: () => toast.success("Settle-up recorded") },
-          );
-          onClose();
-        }}
-        onClose={onClose}
-      />
+      {state.kind === "nothing" ? (
+        <NothingToSettle reason={settleUpReason(state, nameOf)} onClose={onClose} />
+      ) : (
+        <SettleForm
+          household={overview}
+          months={state.months}
+          monthName={nameOf}
+          balance={state.balance}
+          purgeAt={purgeFromNow()}
+          notes={settleUpNotes(state, nameOf)}
+          confirmLabel={`Settle ${monthsSentence(state.months, nameOf)}`}
+          freshness={balance}
+          onCopy={(plain) => void copyAmount(plain)}
+          onCheckAgain={onCheckAgain}
+          onSettle={() => {
+            settle.mutate({ expected: state.balance, months: state.months });
+            onClose();
+          }}
+          onClose={onClose}
+        />
+      )}
     </FormDrawer>
   );
 };
 
-type HistoryDrawerProps = {
+type SettleMonthDrawerProps = {
   env: ExpensesCacheEnv;
-  overview: ExpensesOverview;
+  household: Household;
+  currentMonth: Month;
+  month: Month;
+  balance: Balance | null;
+  freshness: BalanceFreshness;
+  onCheckAgain: () => void;
+  onClose: () => void;
+  onClosed: () => void;
+};
+
+export const SettleMonthDrawer = ({
+  env,
+  household,
+  currentMonth,
+  month,
+  balance,
+  freshness,
+  onCheckAgain,
+  onClose,
+  onClosed,
+}: SettleMonthDrawerProps): ReactElement => {
+  const settle = useMutation(settleMonthMutation(env));
+  const [last, setLast] = useState<Balance | null>(balance);
+  if (balance !== null && balance !== last) setLast(balance);
+  const shown = balance ?? last;
+  const nameOf = monthNamer(currentMonth, monthName);
+  const name = nameOf(month);
+  return (
+    <FormDrawer
+      open={balance !== null}
+      title={`Settle ${name}`}
+      description={PAY_FIRST}
+      onClose={onClose}
+      onClosed={onClosed}
+    >
+      {shown !== null && (
+        <SettleForm
+          household={household}
+          months={[month]}
+          monthName={nameOf}
+          balance={shown}
+          purgeAt={purgeFromNow()}
+          notes={[]}
+          confirmLabel={shown.kind === "even" ? `Mark ${name} as settled` : `Settle ${name}`}
+          freshness={freshness}
+          onCopy={(plain) => void copyAmount(plain)}
+          onCheckAgain={onCheckAgain}
+          onSettle={() => {
+            settle.mutate({ month, expected: shown });
+            onClose();
+          }}
+          onClose={onClose}
+        />
+      )}
+    </FormDrawer>
+  );
+};
+
+type UndoSettlementDrawerProps = {
+  env: ExpensesCacheEnv;
+  currentMonth: Month;
+  month: Month;
   open: boolean;
   onClose: () => void;
   onClosed: () => void;
 };
 
-export const HistoryDrawer = ({
+export const UndoSettlementDrawer = ({
   env,
-  overview,
+  currentMonth,
+  month,
   open,
   onClose,
   onClosed,
-}: HistoryDrawerProps): ReactElement => {
-  const [confirming, setConfirming] = useState<Transfer | null>(null);
-  const remove = useMutation(removeTransferMutation(env));
+}: UndoSettlementDrawerProps): ReactElement => {
+  const undo = useMutation(unsettleMonthMutation(env));
+  const name = monthNamer(currentMonth, monthName)(month);
   return (
-    <>
-      <FormDrawer
-        open={open}
-        title="Settle-ups"
-        description="Remove one only if it was recorded by mistake."
-        onClose={onClose}
-        onClosed={() => {
-          if (confirming === null) onClosed();
-        }}
-      >
-        <div className="min-h-0 flex-1 overflow-y-auto pb-[max(env(safe-area-inset-bottom),1rem)]">
-          <SettleHistoryList
-            transfers={overview.transfers}
-            household={overview}
-            onRemove={(t) => {
-              setConfirming(t);
-              onClose();
-            }}
-          />
-        </div>
-      </FormDrawer>
-      <ConfirmDrawer
-        open={confirming !== null}
-        title="Remove this settle-up?"
-        description={
-          confirming === null
-            ? ""
-            : `${afterRemovingTransfer(confirming, overview.ledger.balance, overview, (n) => money(n, overview.currency))} Use this only if it was recorded by mistake.`
-        }
-        confirmLabel="Remove settle-up"
-        onConfirm={() => {
-          if (confirming !== null) {
-            remove.mutate(
-              { id: confirming.id },
-              { onSuccess: () => toast.success("Settle-up removed") },
-            );
-          }
-          setConfirming(null);
-        }}
-        onClose={() => setConfirming(null)}
-        onClosed={onClosed}
-      />
-    </>
+    <ConfirmDrawer
+      open={open}
+      tone="neutral"
+      title={`Undo the ${name} settlement?`}
+      description={`${name} opens again so you can change it, and its balance goes back into what's open. Nothing is deleted. Settle it again when you're done.`}
+      confirmLabel="Undo settlement"
+      onConfirm={() => {
+        undo.mutate({ month });
+        onClose();
+      }}
+      onClose={onClose}
+      onClosed={onClosed}
+    />
   );
 };

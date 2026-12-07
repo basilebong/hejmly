@@ -2,18 +2,18 @@ import { parseUserId } from "@hejmly/core/shared";
 import * as v from "valibot";
 import {
   type Author,
+  type Balance,
+  type ClosedMonth,
   type Expense,
   type ExpenseOrigin,
   type Partner,
   parseDay,
   parseExpenseId,
   parseMonth,
-  parseTransferId,
   type Salary,
   SplitSchema,
-  type Transfer,
 } from "../shared/index.ts";
-import type { ExpenseRow, SalaryRow, TransferRow } from "./schema.ts";
+import type { ExpenseRow, SalaryRow, SettlementRow } from "./schema.ts";
 
 export type PersonRow = { id: string; name: string | null } | null;
 
@@ -59,12 +59,33 @@ export const rowToSalary = (row: Pick<SalaryRow, "userId" | "month" | "amount">)
   amount: row.amount,
 });
 
-export const rowToTransfer = (row: TransferRow, author: PersonRow): Transfer => ({
-  id: parseTransferId(row.id),
-  date: parseDay(row.date),
-  from: parseUserId(row.fromUserId),
-  to: parseUserId(row.toUserId),
-  amount: row.amount,
-  createdBy: toAuthor(author),
-  createdAt: row.createdAt.getTime(),
-});
+const settlementOf = (row: SettlementRow): Balance =>
+  row.amount === 0 || row.fromUserId === null || row.toUserId === null
+    ? { kind: "even" }
+    : {
+        kind: "owes",
+        from: parseUserId(row.fromUserId),
+        to: parseUserId(row.toUserId),
+        amount: row.amount,
+      };
+
+export const rowToClosedMonth = (row: SettlementRow): ClosedMonth => {
+  const month = parseMonth(row.month);
+  const settledAt = row.settledAt.getTime();
+  const settlement = settlementOf(row);
+  return row.purgedAt === null
+    ? {
+        month,
+        status: { kind: "settled", settledAt, purgeAt: row.purgeAt.getTime(), settlement },
+      }
+    : {
+        month,
+        status: {
+          kind: "archived",
+          settledAt,
+          purgedAt: row.purgedAt.getTime(),
+          total: row.total,
+          settlement,
+        },
+      };
+};

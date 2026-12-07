@@ -1,6 +1,9 @@
 import {
   checkFileSize,
   type Household,
+  ledgerLocks,
+  type Month,
+  type MonthLock,
   minorDigits,
   partnerOf,
   readStatement,
@@ -9,7 +12,7 @@ import { ImportStepHeader, StatementSkeleton } from "@hejmly/app-expenses/ui";
 import { WarningCircleIcon } from "@phosphor-icons/react";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { type ReactElement, useEffect, useReducer, useRef, useState } from "react";
+import { type ReactElement, useEffect, useMemo, useReducer, useRef, useState } from "react";
 
 import { FocusFrame } from "@/components/AppFrame";
 import { ConfirmDrawer } from "@/components/ConfirmDrawer";
@@ -26,10 +29,22 @@ export const ImportScreen = (): ReactElement => {
   const navigate = useNavigate();
   const overview = useQuery(overviewQuery(env));
   const leave = (): void => void navigate({ to: "/expenses" });
+  const ledger = overview.data?.ledger;
+  const locks = useMemo(
+    () => (ledger === undefined ? new Map<Month, MonthLock>() : ledgerLocks(ledger)),
+    [ledger],
+  );
 
   if (overview.data !== undefined) {
-    const { currency, me, partners } = overview.data;
-    return <ImportFlow household={{ currency, me, partners }} onLeave={leave} />;
+    const { currency, me, partners, currentMonth } = overview.data;
+    return (
+      <ImportFlow
+        household={{ currency, me, partners }}
+        currentMonth={currentMonth}
+        locks={locks}
+        onLeave={leave}
+      />
+    );
   }
 
   return (
@@ -71,9 +86,13 @@ export const ImportScreen = (): ReactElement => {
 
 const ImportFlow = ({
   household,
+  currentMonth,
+  locks,
   onLeave,
 }: {
   household: Household;
+  currentMonth: Month;
+  locks: ReadonlyMap<Month, MonthLock>;
   onLeave: () => void;
 }): ReactElement => {
   const [state, dispatch] = useReducer(importReducer, INITIAL_IMPORT);
@@ -209,6 +228,7 @@ const ImportFlow = ({
     return (
       <PickStep
         household={household}
+        currentMonth={currentMonth}
         owner={state.owner}
         defaultSplit={state.split}
         records={records}
@@ -216,6 +236,7 @@ const ImportFlow = ({
         digits={digits}
         debits={step.debits}
         picks={step.picks}
+        locks={locks}
         dispatch={dispatch}
       />
     );

@@ -1,5 +1,11 @@
 import type { PushTopic } from "@hejmly/core/shared";
-import { BasketIcon, BellIcon, CheckSquareIcon } from "@phosphor-icons/react";
+import {
+  BasketIcon,
+  BellIcon,
+  CheckSquareIcon,
+  HandshakeIcon,
+  ReceiptIcon,
+} from "@phosphor-icons/react";
 import { type ReactElement, type ReactNode, useEffect, useId, useRef } from "react";
 
 import { Switch } from "@/components/ui/switch";
@@ -108,7 +114,7 @@ const TopicRow = ({
   return (
     <Row
       icon={icon}
-      title={preferences.kind === "error" ? "Grocery and tasks" : title}
+      title={preferences.kind === "error" ? "Grocery, tasks and expenses" : title}
       description={
         preferences.kind === "error" ? "Couldn't load your notification settings." : description
       }
@@ -188,9 +194,27 @@ export const NotificationsSection = ({ notifications }: { notifications: Notific
           reportsLoadError={false}
           noteId={noteId}
         />
+        <TopicRow
+          notifications={notifications}
+          topic="expenses_added"
+          icon={<ReceiptIcon size={18} />}
+          title="New shared expenses"
+          description="When your partner adds expenses. Amounts are never shown."
+          reportsLoadError={false}
+          noteId={noteId}
+        />
+        <TopicRow
+          notifications={notifications}
+          topic="expenses_settled"
+          icon={<HandshakeIcon size={18} />}
+          title="Settlements"
+          description="When your partner settles a month or undoes a settlement."
+          reportsLoadError={false}
+          noteId={noteId}
+        />
       </div>
       <p id={noteId} className="px-5 pt-2 text-sm leading-snug text-slate-600">
-        Grocery and task settings apply to every device where notifications are on.
+        Grocery, task and expense settings apply to every device where notifications are on.
       </p>
     </section>
   );

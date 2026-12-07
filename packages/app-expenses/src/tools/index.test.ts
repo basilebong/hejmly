@@ -8,11 +8,12 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import * as v from "valibot";
-import { createExpensesService } from "../server/index.ts";
-import { parseMonth } from "../shared/index.ts";
+import { createExpensesService, type ExpensesAnnouncer } from "../server/index.ts";
+import { parseMonth, SETTLEMENT_RETENTION_MS } from "../shared/index.ts";
 import { registerExpensesTools } from "./index.ts";
 
 const ALLOWED = "basile@example.com,anna@example.com";
+const NOW = new Date("2026-12-10T12:00:00Z");
 
 const seed = async (auth: Auth, name: string, email: string): Promise<UserId> => {
   const ctx = await auth.$context;
@@ -20,17 +21,51 @@ const seed = async (auth: Auth, name: string, email: string): Promise<UserId> =>
   return parseUserId(user.id);
 };
 
-type Ctx = { client: Client; basile: UserId; anna: UserId; db: Db };
+type Announced =
+  | { kind: "added"; by: UserId; at: number }
+  | { kind: "settled"; by: UserId; months: string[] }
+  | { kind: "reopened"; by: UserId; month: string };
 
-const connect = async (db: Db, actor: UserId): Promise<Client> => {
+type Ctx = { client: Client; basile: UserId; anna: UserId; db: Db; announced: Announced[] };
+
+type AnnouncerMode = "records" | "fails" | "hangs";
+
+const recordingAnnouncer = (mode: AnnouncerMode = "records") => {
+  const announced: Announced[] = [];
+  const note = async (entry: Announced): Promise<void> => {
+    if (mode === "fails") throw new Error("push is down");
+    announced.push(entry);
+    if (mode === "hangs" && entry.kind !== "added") await new Promise(() => {});
+  };
+  const announcer: ExpensesAnnouncer = {
+    expensesAdded: (by, at) => note({ kind: "added", by, at }),
+    monthsSettled: (by, settled) =>
+      note({ kind: "settled", by, months: settled.map((s) => s.month) }),
+    monthReopened: (by, month) => note({ kind: "reopened", by, month }),
+    async close() {},
+  };
+  return { announcer, announced };
+};
+
+const serviceFor = (db: Db, now: Date = NOW) =>
+  createExpensesService(db, {
+    isMember: (email) => isAllowedEmail(parseAllowedEmails(ALLOWED), email),
+    currency: "CHF",
+    timeZone: "Europe/Zurich",
+    now: () => now,
+  });
+
+const connect = async (
+  db: Db,
+  actor: UserId,
+  announcer: ExpensesAnnouncer = recordingAnnouncer().announcer,
+): Promise<Client> => {
   const server = new McpServer({ name: "Hejmly-test", version: "1.0.0" });
   registerExpensesTools(server, {
-    service: createExpensesService(db, {
-      isMember: (email) => isAllowedEmail(parseAllowedEmails(ALLOWED), email),
-      currency: "CHF",
-    }),
+    service: serviceFor(db),
     actor,
     audit: createAuditRecorder(db),
+    announcer,
   });
   const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
   const client = new Client({ name: "test-client", version: "1.0.0" });
@@ -39,11 +74,15 @@ const connect = async (db: Db, actor: UserId): Promise<Client> => {
   return client;
 };
 
-const withClient = async (fn: (ctx: Ctx) => Promise<void>): Promise<void> => {
+const withClient = async (
+  fn: (ctx: Ctx) => Promise<void>,
+  { announcer: mode = "records" }: { announcer?: AnnouncerMode } = {},
+): Promise<void> => {
   await withTestAuth({ allowedEmails: ALLOWED }, async ({ auth, db }) => {
     const basile = await seed(auth, "Basile", "basile@example.com");
     const anna = await seed(auth, "Anna", "anna@example.com");
-    await fn({ client: await connect(db, basile), basile, anna, db });
+    const { announcer, announced } = recordingAnnouncer(mode);
+    await fn({ client: await connect(db, basile, announcer), basile, anna, db, announced });
   });
 };
 
@@ -75,10 +114,11 @@ describe("tool surface", () => {
         "expenses__add_expense",
         "expenses__get_month",
         "expenses__get_overview",
-        "expenses__record_transfer",
         "expenses__remove_expense",
-        "expenses__remove_transfer",
         "expenses__set_my_salary",
+        "expenses__settle_all",
+        "expenses__settle_month",
+        "expenses__unsettle_month",
         "expenses__update_expense",
       ]);
       for (const n of names) expect(n).toMatch(/^[a-zA-Z0-9_-]{1,64}$/);
@@ -98,11 +138,18 @@ describe("tool surface", () => {
     });
   });
 
-  test("the transfer tool says waiting months are not in the balance yet", async () => {
+  test("settle tools warn that settling locks the month and deletes its details", async () => {
     await withClient(async ({ client }) => {
       const { tools } = await client.listTools();
-      const transfer = tools.find((t) => t.name === "expenses__record_transfer");
-      expect(transfer?.description).toContain("waiting");
+      for (const name of ["expenses__settle_month", "expenses__settle_all"]) {
+        const description = tools.find((t) => t.name === name)?.description ?? "";
+        expect({ name, locks: description.includes("locks") }).toEqual({ name, locks: true });
+        expect(description).toContain("deleted from the app 7 days later");
+        expect(description).toContain("backups keep them up to 30 more days");
+        expect(description).toContain("expected");
+        expect(description).toContain("waiting for salaries");
+        expect(description).toContain("Confirm with the user");
+      }
     });
   });
 
@@ -122,8 +169,9 @@ describe("tool surface", () => {
         expenses__update_expense: [false, true],
         expenses__remove_expense: [false, true],
         expenses__set_my_salary: [false, true],
-        expenses__record_transfer: [false, false],
-        expenses__remove_transfer: [false, true],
+        expenses__settle_month: [false, true],
+        expenses__settle_all: [false, true],
+        expenses__unsettle_month: [false, false],
       });
     });
   });
@@ -238,7 +286,7 @@ describe("salaries stay private to the assistant", () => {
   });
 });
 
-describe("months and transfers", () => {
+describe("months and settlements", () => {
   test("get_month lists the month's expenses with descriptions quoted as data", async () => {
     await withClient(async ({ client, basile }) => {
       await call(client, "expenses__add_expense", {
@@ -254,20 +302,177 @@ describe("months and transfers", () => {
     });
   });
 
-  test("record and remove a settle-up transfer", async () => {
-    await withClient(async ({ client, basile, anna }) => {
-      const r = await call(client, "expenses__record_transfer", {
-        date: "2026-11-30",
-        from: anna,
-        to: basile,
-        amount: "50",
+  test("settle a month, see it locked, reopen it, then settle everything", async () => {
+    await withClient(async ({ client, basile, anna, db }) => {
+      await call(client, "expenses__add_expense", {
+        date: "2026-11-03",
+        description: "Sofa",
+        amount: "100",
+        paidBy: basile,
+        split: "equal",
       });
-      expect(r.isError).toBeFalsy();
-      const t = v.parse(v.object({ transfer: v.object({ id: v.string() }) }), r.structuredContent);
-      const removed = await call(client, "expenses__remove_transfer", {
-        transferId: t.transfer.id,
+      let overview = await call(client, "expenses__get_overview");
+      expect(overview.structuredContent).toMatchObject({
+        settleable: { months: ["2026-11"] },
+        months: [{ month: "2026-11", status: { kind: "open" } }],
       });
-      expect(removed.isError).toBeFalsy();
+      expect(textOf(overview)).toContain("Ready to settle: 2026-11");
+
+      const settled = await call(client, "expenses__settle_month", {
+        month: "2026-11",
+        expected: { payer: anna, amount: "50" },
+      });
+      expect(settled.isError).toBeFalsy();
+      expect(settled.structuredContent).toMatchObject({
+        summary: { month: "2026-11", status: { kind: "settled" } },
+      });
+      expect(textOf(settled)).toContain("deleted from the app on");
+      expect(textOf(settled)).toContain("backups keep them up to 30 more days");
+
+      const locked = await call(client, "expenses__add_expense", {
+        date: "2026-11-04",
+        description: "Lamp",
+        amount: "10",
+        paidBy: basile,
+        split: "equal",
+      });
+      expect(locked.isError).toBe(true);
+      expect(locked.structuredContent).toEqual({
+        error: { kind: "month_locked", months: [{ month: "2026-11", status: "settled" }] },
+      });
+
+      overview = await call(client, "expenses__get_overview");
+      expect(textOf(overview)).toContain("2026-11 (settled");
+
+      const reopened = await call(client, "expenses__unsettle_month", { month: "2026-11" });
+      expect(reopened.structuredContent).toMatchObject({ summary: { status: { kind: "open" } } });
+
+      const all = await call(client, "expenses__settle_all", {
+        months: ["2026-11"],
+        expected: { payer: anna, amount: "50.00" },
+      });
+      expect(all.structuredContent).toMatchObject({ months: [{ month: "2026-11" }] });
+      expect(auditActions(db)).toEqual([
+        "expenses__add_expense",
+        "expenses__get_overview",
+        "expenses__settle_month",
+        "expenses__add_expense",
+        "expenses__get_overview",
+        "expenses__unsettle_month",
+        "expenses__settle_all",
+      ]);
+    });
+  });
+
+  test("refusals say why: the current month, nothing to settle", async () => {
+    await withClient(async ({ client }) => {
+      const current = await call(client, "expenses__settle_month", {
+        month: "2026-12",
+        expected: "even",
+      });
+      expect(current.isError).toBe(true);
+      expect(current.structuredContent).toEqual({
+        error: { kind: "month_not_settleable", month: "2026-12", reason: "not_ended" },
+      });
+      expect(textOf(current)).toContain("has not ended");
+      const nothing = await call(client, "expenses__settle_all", {
+        months: ["2026-11"],
+        expected: "even",
+      });
+      expect(nothing.structuredContent).toEqual({ error: { kind: "nothing_to_settle" } });
+    });
+  });
+
+  test("settling only goes through for the figures the user confirmed", async () => {
+    await withClient(async ({ client, basile, anna, db }) => {
+      await call(client, "expenses__add_expense", {
+        date: "2026-11-03",
+        description: "Sofa",
+        amount: "100",
+        paidBy: basile,
+        split: "equal",
+      });
+      await call(client, "expenses__add_expense", {
+        date: "2026-10-03",
+        description: "Lamp",
+        amount: "20",
+        paidBy: basile,
+        split: "equal",
+      });
+      for (const [name, args] of [
+        ["expenses__settle_month", { month: "2026-11", expected: "even" }],
+        ["expenses__settle_month", { month: "2026-11", expected: { payer: basile, amount: "50" } }],
+        ["expenses__settle_month", { month: "2026-11", expected: { payer: anna, amount: "40" } }],
+        ["expenses__settle_all", { months: ["2026-11"], expected: { payer: anna, amount: "60" } }],
+        [
+          "expenses__settle_all",
+          { months: ["2026-10", "2026-11"], expected: { payer: anna, amount: "50" } },
+        ],
+      ] as const) {
+        const refused = await call(client, name, args);
+        expect({ name, args, error: refused.structuredContent }).toEqual({
+          name,
+          args,
+          error: { error: expect.objectContaining({ kind: "settlement_stale" }) },
+        });
+        expect(textOf(refused)).toContain("changed");
+      }
+      const notAPartner = await call(client, "expenses__settle_month", {
+        month: "2026-11",
+        expected: { payer: "u_eve", amount: "50" },
+      });
+      expect(notAPartner.structuredContent).toEqual({
+        error: { kind: "partner_not_found", id: "u_eve" },
+      });
+      const badAmount = await call(client, "expenses__settle_all", {
+        months: ["2026-10", "2026-11"],
+        expected: { payer: anna, amount: "60.001" },
+      });
+      expect(badAmount.structuredContent).toMatchObject({ error: { kind: "invalid_input" } });
+      const missing = await call(client, "expenses__settle_month", { month: "2026-11" });
+      expect(missing.isError).toBe(true);
+      expect(db.$client.query("SELECT COUNT(*) AS n FROM expenses_settlements").get()).toEqual({
+        n: 0,
+      });
+      const settled = await call(client, "expenses__settle_all", {
+        months: ["2026-11", "2026-10"],
+        expected: { payer: anna, amount: "60" },
+      });
+      expect(settled.structuredContent).toMatchObject({
+        months: [{ month: "2026-11" }, { month: "2026-10" }],
+      });
+    });
+  });
+
+  test("an archived month is a tombstone with no expenses", async () => {
+    await withClient(async ({ client, basile, anna, db }) => {
+      await call(client, "expenses__add_expense", {
+        date: "2026-11-03",
+        description: "Sofa",
+        amount: "100",
+        paidBy: basile,
+        split: "equal",
+      });
+      await call(client, "expenses__settle_month", {
+        month: "2026-11",
+        expected: { payer: anna, amount: "50" },
+      });
+      const later = new Date(NOW.getTime() + SETTLEMENT_RETENTION_MS);
+      expect(await serviceFor(db, later).purgeDue(later)).toEqual({
+        kind: "ok",
+        value: { months: [parseMonth("2026-11")], salaryMonths: [] },
+      });
+      const month = await call(client, "expenses__get_month", { month: "2026-11" });
+      expect(month.structuredContent).toMatchObject({
+        expenses: [],
+        summary: { status: { kind: "archived", total: 10000 } },
+      });
+      expect(textOf(month)).toContain("details were deleted");
+      const overview = await call(client, "expenses__get_overview");
+      expect(overview.structuredContent).toMatchObject({
+        archived: [{ month: "2026-11", total: 10000 }],
+      });
+      expect(textOf(overview)).toContain("Archived: 2026-11");
     });
   });
 
@@ -289,5 +494,78 @@ describe("months and transfers", () => {
       expect(r.isError).toBe(true);
       expect(r.structuredContent).toEqual({ error: { kind: "not_a_pair", members: 1 } });
     });
+  });
+});
+
+describe("notifications", () => {
+  const sofa = (paidBy: UserId) => ({
+    date: "2026-11-03",
+    description: "Sofa",
+    amount: "100",
+    paidBy,
+    split: "equal",
+  });
+  const owed = (payer: UserId) => ({ payer, amount: "50" });
+
+  test("adding an expense tells the other partner; a refused add does not", async () => {
+    await withClient(async ({ client, basile, announced }) => {
+      const added = await call(client, "expenses__add_expense", sofa(basile));
+      expect(added.isError).toBeFalsy();
+      const refused = await call(client, "expenses__add_expense", { ...sofa(basile), amount: "0" });
+      expect(refused.isError).toBe(true);
+      expect(announced).toEqual([{ kind: "added", by: basile, at: NOW.getTime() }]);
+    });
+  });
+
+  test("settling, reopening and settling everything are each announced", async () => {
+    await withClient(async ({ client, basile, anna, announced }) => {
+      await call(client, "expenses__add_expense", sofa(basile));
+      const current = await call(client, "expenses__settle_month", {
+        month: "2026-12",
+        expected: "even",
+      });
+      expect(current.isError).toBe(true);
+      await call(client, "expenses__settle_month", { month: "2026-11", expected: owed(anna) });
+      await call(client, "expenses__unsettle_month", { month: "2026-11" });
+      await call(client, "expenses__settle_all", { months: ["2026-11"], expected: owed(anna) });
+      expect(announced.filter((a) => a.kind !== "added")).toEqual([
+        { kind: "settled", by: basile, months: ["2026-11"] },
+        { kind: "reopened", by: basile, month: "2026-11" },
+        { kind: "settled", by: basile, months: ["2026-11"] },
+      ]);
+    });
+  });
+
+  const settleSteps = (basile: UserId, anna: UserId) =>
+    [
+      ["expenses__add_expense", sofa(basile)],
+      ["expenses__settle_month", { month: "2026-11", expected: owed(anna) }],
+      ["expenses__unsettle_month", { month: "2026-11" }],
+      ["expenses__settle_all", { months: ["2026-11"], expected: owed(anna) }],
+    ] as const;
+
+  test("a failing announcement never fails the tool call", async () => {
+    await withClient(
+      async ({ client, basile, anna }) => {
+        for (const [name, args] of settleSteps(basile, anna)) {
+          const result = await call(client, name, args);
+          expect({ name, isError: result.isError ?? false }).toEqual({ name, isError: false });
+        }
+      },
+      { announcer: "fails" },
+    );
+  });
+
+  test("a slow announcement never holds up the tool call", async () => {
+    await withClient(
+      async ({ client, basile, anna, announced }) => {
+        for (const [name, args] of settleSteps(basile, anna)) {
+          const result = await call(client, name, args);
+          expect({ name, isError: result.isError ?? false }).toEqual({ name, isError: false });
+        }
+        expect(announced.map((a) => a.kind)).toEqual(["added", "settled", "reopened", "settled"]);
+      },
+      { announcer: "hangs" },
+    );
   });
 });

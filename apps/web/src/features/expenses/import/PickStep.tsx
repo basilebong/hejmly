@@ -12,10 +12,14 @@ import {
   ImportInputSchema,
   importedMessage,
   importLimitMessage,
+  isSelectable,
   type Month,
+  type MonthLock,
+  monthNamer,
   type Picks,
   paidBySentence,
   partnerOf,
+  pickPrompt,
   previewStatement,
   type Split,
   selectionTotal,
@@ -97,6 +101,7 @@ const useFingerprints = (
 
 type PickStepProps = {
   household: Household;
+  currentMonth: Month;
   owner: UserId;
   defaultSplit: Split;
   records: readonly CsvRecord[];
@@ -104,6 +109,7 @@ type PickStepProps = {
   digits: number;
   debits: FingerprintedDebit[] | null;
   picks: Picks;
+  locks: ReadonlyMap<Month, MonthLock>;
   dispatch: Dispatch<ImportAction>;
 };
 
@@ -111,6 +117,7 @@ const SELECT_ALL = "[data-select-all]:not(:disabled)";
 
 export const PickStep = ({
   household,
+  currentMonth,
   owner,
   defaultSplit,
   records,
@@ -118,6 +125,7 @@ export const PickStep = ({
   digits,
   debits,
   picks,
+  locks,
   dispatch,
 }: PickStepProps): ReactElement => {
   const env = useExpensesCacheEnv();
@@ -133,8 +141,8 @@ export const PickStep = ({
     () =>
       debits === null || known.data === undefined
         ? null
-        : buildCandidates(debits, new Set(known.data)),
-    [debits, known.data],
+        : buildCandidates(debits, new Set(known.data), (month) => locks.get(month) ?? null),
+    [debits, known.data, locks],
   );
   const groups = useMemo(
     () => groupByMonth(filterCandidates(candidates ?? [], query, digits)),
@@ -183,17 +191,19 @@ export const PickStep = ({
   const payer = owner === household.me ? "you" : partner.name;
   const amount = money(total.amount, currency);
 
+  const pickable = candidates.some(isSelectable);
+
   const label = submit.isPending
     ? "Importing…"
-    : total.count === 0
-      ? "Pick at least one row"
-      : `Import ${total.count} · ${amount}${hidden > 0 ? ` (${hidden} hidden by search)` : ""}`;
+    : !pickable
+      ? "Nothing to import"
+      : total.count === 0
+        ? "Pick at least one row"
+        : `Import ${total.count} · ${amount}${hidden > 0 ? ` (${hidden} hidden by search)` : ""}`;
 
   const finish = (created: number, skipped: number, months: Month[]): void => {
-    const thisYear = String(new Date().getFullYear());
-    const withYear = months.some((m) => !m.startsWith(thisYear));
     if (created > 0) {
-      toast.success(importedMessage(created, months, (m) => monthName(m, withYear)));
+      toast.success(importedMessage(created, months, monthNamer(currentMonth, monthName)));
     }
     if (skipped > 0) toast.info(skippedMessage(skipped));
     const newest = months.at(-1);
@@ -205,7 +215,7 @@ export const PickStep = ({
     if (submit.isPending) return;
     if (total.count === 0) {
       document.querySelector<HTMLElement>(SELECT_ALL)?.focus();
-      toast.info(`Pick the rows you share with ${partner.name}.`);
+      toast.info(pickPrompt(candidates, partner.name));
       return;
     }
     if (limit !== null) return;
@@ -245,7 +255,13 @@ export const PickStep = ({
       <ImportBar
         label={label}
         onPress={press}
-        summary={total.count === 0 ? null : paidBySentence(payer, splitCounts(candidates, choices))}
+        summary={
+          !pickable
+            ? pickPrompt(candidates, partner.name)
+            : total.count === 0
+              ? null
+              : paidBySentence(payer, splitCounts(candidates, choices))
+        }
         message={limit}
         inactive={total.count === 0 || limit !== null}
         busy={submit.isPending}

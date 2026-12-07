@@ -7,27 +7,34 @@ import {
   HourglassMediumIcon,
   PlusIcon,
   ReceiptIcon,
-  TrashIcon,
 } from "@phosphor-icons/react";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import { type ReactElement, type ReactNode, type Ref, useId } from "react";
+import { match } from "ts-pattern";
 import {
+  type ArchivedMonth,
   balanceHeadline,
+  balanceSubline,
   type Household,
   type Ledger,
   type Month,
   type MonthSummary,
+  monthNamer,
+  monthOutcomeText,
+  monthRowOutcome,
   monthShareText,
-  partnerOf,
+  monthStatusLabel,
+  monthsSentence,
   ratioPercent,
   type SalaryNudge,
-  type Transfer,
+  type SettleUpState,
+  settleUpNotes,
   waitingLabel,
 } from "../shared/index.ts";
 import { Avatar } from "./Avatar.tsx";
 import { cardClass, iconButtonClass, sectionLabelClass } from "./classes.ts";
 import { cn } from "./cn.ts";
-import { longDay, money, moneyParts, monthName, plainAmount, shortDay } from "./format.ts";
+import { money, moneyParts, monthName, plainAmount, shortDate } from "./format.ts";
 
 const menuItemClass =
   "flex min-h-11 w-full cursor-default select-none items-center gap-3 px-3.5 py-2.5 text-[14px] font-medium outline-none data-[highlighted]:bg-slate-50";
@@ -37,11 +44,9 @@ const menuContentClass =
 
 export const ExpensesTopBar = ({
   partnerName,
-  onShowHistory,
   onForgetLayouts,
 }: {
   partnerName: string | null;
-  onShowHistory: () => void;
   onForgetLayouts: () => void;
 }): ReactElement => (
   <header className="flex shrink-0 items-start justify-between bg-white px-5 pt-[max(env(safe-area-inset-top),0.5rem)] pb-3">
@@ -63,10 +68,6 @@ export const ExpensesTopBar = ({
       </DropdownMenu.Trigger>
       <DropdownMenu.Portal>
         <DropdownMenu.Content align="end" sideOffset={4} className={menuContentClass}>
-          <DropdownMenu.Item onSelect={onShowHistory} className={menuItemClass}>
-            <ArrowsLeftRightIcon size={20} className="text-slate-600" />
-            Settle-up history
-          </DropdownMenu.Item>
           <DropdownMenu.Item onSelect={onForgetLayouts} className={menuItemClass}>
             <FileXIcon size={20} className="text-slate-600" />
             Forget saved column layouts
@@ -124,25 +125,87 @@ export const WaitingBadge = ({
   </span>
 );
 
-export const transferSentence = (
-  transfer: Pick<Transfer, "from" | "to" | "amount">,
-  household: Household,
-): string => {
-  const partner = partnerOf(household).name;
-  const amount = money(transfer.amount, household.currency);
-  return transfer.from === household.me
-    ? `You paid ${partner} ${amount}`
-    : `${partner} paid you ${amount}`;
-};
+export const SettledBadge = ({
+  label,
+  tone,
+}: {
+  label: string;
+  tone: "settled" | "archived";
+}): ReactElement => (
+  <span
+    className={cn(
+      "inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium ring-1 ring-inset",
+      tone === "settled"
+        ? "bg-emerald-50 text-emerald-800 ring-emerald-200"
+        : "bg-slate-100 text-slate-700 ring-slate-200",
+    )}
+  >
+    <CheckCircleIcon size={12} weight="bold" aria-hidden="true" />
+    {label}
+  </span>
+);
+
+export const settleUpReason = (state: SettleUpState, name: (month: Month) => string): string =>
+  ["Nothing to settle right now.", ...settleUpNotes(state, name)].join(" ");
+
+const SettleScope = ({
+  state,
+  household,
+  name,
+  reasonId,
+}: {
+  state: SettleUpState;
+  household: Household;
+  name: (month: Month) => string;
+  reasonId: string | undefined;
+}): ReactElement | null =>
+  match(state)
+    .with({ kind: "nothing" }, (s) =>
+      s.notEnded.length === 0 && s.waiting.length === 0 ? null : (
+        <p
+          id={reasonId}
+          className="border-t border-slate-100 px-5 py-3 text-[13px] leading-snug text-slate-600"
+        >
+          {settleUpReason(s, name)}
+        </p>
+      ),
+    )
+    .with({ kind: "ready", partial: false }, (s) => (
+      <p className="border-t border-slate-100 px-5 py-3 text-[13px] leading-snug text-slate-600">
+        Settle up covers {monthsSentence(s.months, name)}.
+      </p>
+    ))
+    .with({ kind: "ready", partial: true }, (s) => {
+      const headline = balanceHeadline(s.balance, household);
+      return (
+        <div className="border-t border-slate-100 px-5 pt-3 pb-3.5">
+          <h3 className={sectionLabelClass}>Ready to settle now</h3>
+          <p className="mt-1 flex items-baseline justify-between gap-3 text-[15px] text-slate-900">
+            <span className="min-w-0">{monthsSentence(s.months, name)}</span>
+            <span className="shrink-0 font-semibold tabular-nums">
+              {headline.kind === "owes" ? money(headline.amount, household.currency) : "Even"}
+            </span>
+          </p>
+          <p className="text-[13px] text-slate-600">
+            {headline.kind === "owes" ? headline.text : "Nothing to pay for these months"}
+          </p>
+          {settleUpNotes(s, name).map((note) => (
+            <p key={note} className="mt-1.5 text-[13px] leading-snug text-slate-600">
+              {note}
+            </p>
+          ))}
+        </div>
+      );
+    })
+    .exhaustive();
 
 const nudgeCopy = (
   nudge: Exclude<SalaryNudge, { kind: "none" }>,
+  nameOf: (month: Month) => string,
 ): { title: string; body: string } => {
-  const name = monthName(nudge.month, false);
+  const name = nameOf(nudge.month);
   const also =
-    nudge.others.length === 0
-      ? ""
-      : ` Also waiting: ${nudge.others.map((m) => monthName(m, false)).join(", ")}.`;
+    nudge.others.length === 0 ? "" : ` Also waiting: ${nudge.others.map(nameOf).join(", ")}.`;
   if (nudge.kind === "mine") {
     return {
       title: `Add your ${name} salary`,
@@ -157,27 +220,31 @@ const nudgeCopy = (
 
 type BalanceCardProps = {
   household: Household;
+  currentMonth: Month;
   ledger: Ledger;
+  settle: SettleUpState;
   nudge: SalaryNudge;
-  lastTransfer: Transfer | null;
   headingRef?: Ref<HTMLHeadingElement>;
   nudgeId?: string;
+  settleReasonId?: string;
   onAddSalary: (month: Month) => void;
-  onShowHistory: () => void;
 };
 
 export const BalanceCard = ({
   household,
+  currentMonth,
   ledger,
+  settle,
   nudge,
-  lastTransfer,
   headingRef,
   nudgeId,
+  settleReasonId,
   onAddSalary,
-  onShowHistory,
 }: BalanceCardProps): ReactElement => {
   const headingId = useId();
+  const name = monthNamer(currentMonth, monthName);
   const headline = balanceHeadline(ledger.balance, household);
+  const subline = balanceSubline(ledger, settle, household, (n) => money(n, household.currency));
   const debtor =
     headline.kind === "owes" ? household.partners.find((p) => p.id === headline.debtor) : undefined;
   return (
@@ -209,40 +276,28 @@ export const BalanceCard = ({
             currency={household.currency}
           />
         </div>
-        <p className="mt-2 text-[13px] text-slate-500">
-          {headline.kind === "even" ? "Nothing to settle" : "Across all months, after settle-ups"}
-        </p>
+        <p className="mt-2 text-[13px] text-slate-500">{subline.main}</p>
+        {subline.rest !== null && (
+          <p className="mt-1 text-[13px] leading-snug text-slate-600">{subline.rest}</p>
+        )}
       </div>
+      <SettleScope state={settle} household={household} name={name} reasonId={settleReasonId} />
       {nudge.kind !== "none" && (
         <div id={nudgeId} className="border-t border-amber-200 bg-amber-50 px-5 pt-3.5 pb-4">
-          <p className="text-[15px] font-semibold text-amber-900">{nudgeCopy(nudge).title}</p>
-          <p className="mt-0.5 text-sm leading-snug text-amber-800">{nudgeCopy(nudge).body}</p>
+          <p className="text-[15px] font-semibold text-amber-900">{nudgeCopy(nudge, name).title}</p>
+          <p className="mt-0.5 text-sm leading-snug text-amber-800">
+            {nudgeCopy(nudge, name).body}
+          </p>
           {nudge.kind === "mine" && (
             <button
               type="button"
               onClick={() => onAddSalary(nudge.month)}
               className="mt-3 flex min-h-11 w-full items-center justify-center rounded-xl bg-slate-900 text-[15px] font-medium text-white outline-none focus-visible:ring-2 focus-visible:ring-slate-900 focus-visible:ring-offset-2"
             >
-              Add {monthName(nudge.month, false)} salary
+              Add {name(nudge.month)} salary
             </button>
           )}
         </div>
-      )}
-      {lastTransfer !== null && (
-        <button
-          type="button"
-          onClick={onShowHistory}
-          aria-haspopup="dialog"
-          className="flex min-h-14 w-full items-center gap-3 border-t border-slate-100 px-5 py-2.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-slate-900 focus-visible:ring-inset active:bg-slate-50"
-        >
-          <span className="min-w-0 flex-1">
-            <span className="block text-xs text-slate-500">Last settle-up</span>
-            <span className="block truncate text-sm text-slate-800 tabular-nums">
-              {shortDay(lastTransfer.date)} · {transferSentence(lastTransfer, household)}
-            </span>
-          </span>
-          <CaretRightIcon size={16} weight="bold" className="text-slate-300" aria-hidden="true" />
-        </button>
       )}
     </section>
   );
@@ -254,21 +309,72 @@ const monthNet = (summary: MonthSummary, household: Household): string =>
 const monthWaiting = (summary: MonthSummary, household: Household): string | null =>
   summary.waitingTotal > 0 ? waitingLabel(summary.weights, household) : null;
 
+const statusDate = (at: number): string => shortDate(at);
+
+const settledLine = (summary: MonthSummary, household: Household): string | null =>
+  summary.status.kind === "open"
+    ? null
+    : monthOutcomeText(summary.status.settlement, household, (n) => money(n, household.currency));
+
 export const monthRowLabel = (summary: MonthSummary, household: Household): string =>
   [
     monthName(summary.month),
     money(summary.total, household.currency),
-    monthWaiting(summary, household) ?? monthNet(summary, household),
+    monthRowOutcome(summary, household, (n) => money(n, household.currency)),
+    monthStatusLabel(summary.status, statusDate),
+  ]
+    .filter((p) => p !== null)
+    .join(", ");
+
+export const archivedRowLabel = (archived: ArchivedMonth, household: Household): string =>
+  [
+    monthName(archived.month),
+    money(archived.total, household.currency),
+    monthOutcomeText(archived.settlement, household, (n) => money(n, household.currency)),
+    "Settled, details deleted",
   ].join(", ");
+
+const RowFrame = ({
+  title,
+  total,
+  detail,
+  status,
+}: {
+  title: string;
+  total: string;
+  detail: string | null;
+  status: ReactNode;
+}): ReactElement => (
+  <>
+    <span className="min-w-0 flex-1">
+      <span className="flex items-baseline justify-between gap-3">
+        <span className="text-base leading-snug font-medium text-slate-900">{title}</span>
+        <span className="text-base font-medium text-slate-900 tabular-nums">{total}</span>
+      </span>
+      {detail !== null && (
+        <span className="mt-0.5 block truncate text-[13px] text-slate-500 tabular-nums">
+          {detail}
+        </span>
+      )}
+      <span className="mt-1.5 block">{status}</span>
+    </span>
+    <CaretRightIcon
+      size={16}
+      weight="bold"
+      className="shrink-0 text-slate-300"
+      aria-hidden="true"
+    />
+  </>
+);
 
 export const MonthRowContent = ({
   summary,
   household,
-  currentYear,
+  currentMonth,
 }: {
   summary: MonthSummary;
   household: Household;
-  currentYear: string;
+  currentMonth: Month;
 }): ReactElement => {
   const ratio = ratioPercent(summary.weights, household);
   const waiting = monthWaiting(summary, household);
@@ -279,39 +385,53 @@ export const MonthRowContent = ({
       : null,
     summary.incomeTotal > 0 && ratio !== null ? `${ratio.mine}/${ratio.theirs}` : null,
   ].filter((p) => p !== null);
-  return (
-    <>
-      <span className="min-w-0 flex-1">
-        <span className="flex items-baseline justify-between gap-3">
-          <span className="text-base leading-snug font-medium text-slate-900">
-            {monthName(summary.month, !summary.month.startsWith(currentYear))}
-          </span>
-          <span className="text-base font-medium text-slate-900 tabular-nums">
-            {money(summary.total, household.currency)}
-          </span>
-        </span>
-        <span className="mt-0.5 block truncate text-[13px] text-slate-500 tabular-nums">
-          {parts.join(" · ")}
-        </span>
-        <span className="mt-1.5 block">
-          {waiting === null ? (
-            <span className="text-[13px] font-medium text-slate-700 tabular-nums">
-              {monthNet(summary, household)}
-            </span>
-          ) : (
-            <WaitingBadge label={waiting} />
-          )}
-        </span>
-      </span>
-      <CaretRightIcon
-        size={16}
-        weight="bold"
-        className="shrink-0 text-slate-300"
-        aria-hidden="true"
+  const title = monthNamer(currentMonth, monthName)(summary.month);
+  const total = money(summary.total, household.currency);
+  const settled = settledLine(summary, household);
+  const label = monthStatusLabel(summary.status, statusDate);
+  if (settled !== null && label !== null) {
+    return (
+      <RowFrame
+        title={title}
+        total={total}
+        detail={settled}
+        status={<SettledBadge label={label} tone="settled" />}
       />
-    </>
+    );
+  }
+  return (
+    <RowFrame
+      title={title}
+      total={total}
+      detail={parts.join(" · ")}
+      status={
+        <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+          <span className="text-[13px] font-medium text-slate-700 tabular-nums">
+            {monthNet(summary, household)}
+          </span>
+          {waiting !== null && <WaitingBadge label={waiting} />}
+        </span>
+      }
+    />
   );
 };
+
+export const ArchivedRowContent = ({
+  archived,
+  household,
+  currentMonth,
+}: {
+  archived: ArchivedMonth;
+  household: Household;
+  currentMonth: Month;
+}): ReactElement => (
+  <RowFrame
+    title={monthNamer(currentMonth, monthName)(archived.month)}
+    total={money(archived.total, household.currency)}
+    detail={monthOutcomeText(archived.settlement, household, (n) => money(n, household.currency))}
+    status={<SettledBadge label="Settled · details deleted" tone="archived" />}
+  />
+);
 
 export const monthRowClass =
   "flex min-h-[76px] items-center gap-3 px-5 py-3 outline-none focus-visible:ring-2 focus-visible:ring-slate-900 focus-visible:ring-inset active:bg-slate-50";
@@ -326,17 +446,45 @@ const dockSecondary =
 export const dockPrimaryClass =
   "flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl bg-slate-900 text-base font-medium text-white outline-none transition focus-visible:ring-2 focus-visible:ring-slate-900 focus-visible:ring-offset-2 active:scale-[0.98] motion-reduce:active:scale-100";
 
+export type DockSettle =
+  | { kind: "hidden" }
+  | { kind: "ready"; describedBy: string | null }
+  | { kind: "blocked"; describedBy: string | null };
+
+const SettleButton = ({
+  settle,
+  onPress,
+}: {
+  settle: Exclude<DockSettle, { kind: "hidden" }>;
+  onPress: () => void;
+}): ReactElement => {
+  const blocked = settle.kind === "blocked";
+  return (
+    <button
+      type="button"
+      onClick={onPress}
+      aria-haspopup={blocked ? undefined : "dialog"}
+      aria-disabled={blocked ? true : undefined}
+      aria-describedby={settle.describedBy ?? undefined}
+      className={cn(dockSecondary, blocked && "text-slate-500 active:scale-100")}
+    >
+      {blocked ? (
+        <HourglassMediumIcon size={20} aria-hidden="true" />
+      ) : (
+        <ArrowsLeftRightIcon size={20} aria-hidden="true" />
+      )}
+      Settle up
+    </button>
+  );
+};
+
 export const ExpensesDock = ({
-  showSettle,
-  settleWaiting,
-  settleDescribedBy,
+  settle,
   importAction,
   onSettleUp,
   onAdd,
 }: {
-  showSettle: boolean;
-  settleWaiting: boolean;
-  settleDescribedBy: string | null;
+  settle: DockSettle;
   importAction: ReactNode;
   onSettleUp: () => void;
   onAdd: () => void;
@@ -344,25 +492,15 @@ export const ExpensesDock = ({
   <div
     className={cn(
       "grid shrink-0 gap-2 border-t border-slate-100 bg-white px-4 py-3",
-      showSettle ? "grid-cols-[1fr_1fr_auto]" : "grid-cols-[1fr_auto]",
+      settle.kind === "hidden" ? "grid-cols-[1fr_auto]" : "grid-cols-[1fr_1fr_auto]",
     )}
   >
-    {showSettle && (
-      <button
-        type="button"
-        onClick={onSettleUp}
-        aria-haspopup="dialog"
-        aria-describedby={settleDescribedBy ?? undefined}
-        className={dockSecondary}
-      >
-        {settleWaiting ? (
-          <HourglassMediumIcon size={20} className="text-amber-700" aria-hidden="true" />
-        ) : (
-          <ArrowsLeftRightIcon size={20} aria-hidden="true" />
-        )}
-        Settle up
-      </button>
-    )}
+    {match(settle)
+      .with({ kind: "hidden" }, () => null)
+      .with({ kind: "ready" }, { kind: "blocked" }, (s) => (
+        <SettleButton settle={s} onPress={onSettleUp} />
+      ))
+      .exhaustive()}
     {importAction}
     <button
       type="button"
@@ -404,37 +542,3 @@ export const EmptyExpenses = (): ReactElement => (
     </div>
   </div>
 );
-
-export const SettleHistoryList = ({
-  transfers,
-  household,
-  onRemove,
-}: {
-  transfers: readonly Transfer[];
-  household: Household;
-  onRemove: (transfer: Transfer, trigger: HTMLButtonElement) => void;
-}): ReactElement =>
-  transfers.length === 0 ? (
-    <p className="px-5 py-6 text-center text-sm text-slate-600">No settle-ups yet.</p>
-  ) : (
-    <ul className="divide-y divide-slate-100 px-5">
-      {transfers.map((t) => (
-        <li key={t.id} className="flex min-h-14 items-center gap-3 py-2">
-          <span className="min-w-0 flex-1">
-            <span className="block text-[15px] font-medium text-slate-900">{longDay(t.date)}</span>
-            <span className="block truncate text-sm text-slate-600 tabular-nums">
-              {transferSentence(t, household)}
-            </span>
-          </span>
-          <button
-            type="button"
-            onClick={(e) => onRemove(t, e.currentTarget)}
-            aria-label={`Remove settle-up of ${money(t.amount, household.currency)} on ${longDay(t.date)}`}
-            className={cn(iconButtonClass, "-mr-2.5")}
-          >
-            <TrashIcon size={18} aria-hidden="true" />
-          </button>
-        </li>
-      ))}
-    </ul>
-  );

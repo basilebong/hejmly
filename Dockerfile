@@ -7,6 +7,7 @@ COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY apps/server/package.json   ./apps/server/
 COPY apps/web/package.json      ./apps/web/
 COPY packages/core/package.json ./packages/core/
+COPY packages/app-expenses/package.json ./packages/app-expenses/
 COPY packages/app-grocery/package.json ./packages/app-grocery/
 COPY packages/app-recipes/package.json ./packages/app-recipes/
 COPY packages/app-todo/package.json ./packages/app-todo/

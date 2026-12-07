@@ -50,3 +50,15 @@ export const previousMonth = (month: Month): Month => {
 
 export const localDay = (at: Date): Day =>
   parseDay(`${pad(at.getFullYear(), 4)}-${pad(at.getMonth() + 1, 2)}-${pad(at.getDate(), 2)}`);
+
+export const dayInZone = (at: Date, timeZone: string): Day => {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(at);
+  const part = (type: Intl.DateTimeFormatPartTypes): string =>
+    parts.find((p) => p.type === type)?.value ?? "";
+  return parseDay(`${part("year")}-${part("month")}-${part("day")}`);
+};

@@ -3,13 +3,14 @@ import { toast } from "sonner";
 
 import {
   createExpense,
-  createTransfer,
   deleteExpense,
-  deleteTransfer,
   fetchMonth,
   fetchOverview,
   importRows,
   setSalary,
+  settleAll,
+  settleMonth,
+  unsettleMonth,
   updateExpense,
 } from "@/lib/expenses-api";
 import type { ExpensesApi, ExpensesCacheEnv, ImportApi } from "./cache.ts";
@@ -21,8 +22,9 @@ const expensesApi: ExpensesApi & ImportApi = {
   updateExpense,
   deleteExpense,
   setSalary,
-  createTransfer,
-  deleteTransfer,
+  settleMonth,
+  unsettleMonth,
+  settleAll,
   importRows,
 };
 
@@ -40,5 +42,10 @@ const notify = {
 
 export const useExpensesCacheEnv = (): ExpensesCacheEnv & { api: ImportApi } => {
   const qc = useQueryClient();
-  return { qc, api: expensesApi, online: () => navigator.onLine, notify };
+  return {
+    qc,
+    api: expensesApi,
+    online: () => navigator.onLine,
+    notify,
+  };
 };

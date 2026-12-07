@@ -1,23 +1,33 @@
 import {
-  balanceWithTransfer,
+  type Balance,
   type CreateExpenseInput,
-  type CreateTransferInput,
   type Expense,
   type ExpenseId,
   type ExpensesOverview,
+  expensesErrorMessage,
   type ImportInput,
   type ImportOutcome,
+  importRefusedMessage,
+  ledgerLocks,
   type Month,
   type MonthDetail,
+  type MonthLock,
+  type MonthStatus,
+  type MonthSummary,
+  monthLock,
+  monthNamer,
   monthOf,
+  monthsSentence,
   type Pair,
   pendingExpenseId,
   type Salary,
+  type SettledStatus,
+  settledStatus,
   summarizeMonth,
-  type Transfer,
-  type TransferId,
   type UpdateExpenseInput,
+  withMonthStatus,
 } from "@hejmly/app-expenses/shared";
+import { monthName } from "@hejmly/app-expenses/ui";
 import {
   mutationOptions,
   type QueryClient,
@@ -25,6 +35,7 @@ import {
   queryOptions,
 } from "@tanstack/react-query";
 
+import { ExpensesApiError } from "@/lib/expenses-api";
 import { EXPENSES_KEY, monthKey, OVERVIEW_KEY } from "./keys.ts";
 
 export type ExpensesApi = {
@@ -34,8 +45,9 @@ export type ExpensesApi = {
   updateExpense: (id: ExpenseId, input: UpdateExpenseInput) => Promise<Expense>;
   deleteExpense: (id: ExpenseId) => Promise<void>;
   setSalary: (month: Month, amount: number) => Promise<Salary>;
-  createTransfer: (input: CreateTransferInput, idempotencyKey: string) => Promise<Transfer>;
-  deleteTransfer: (id: TransferId) => Promise<void>;
+  settleMonth: (month: Month, expected: Balance) => Promise<MonthSummary>;
+  unsettleMonth: (month: Month) => Promise<MonthSummary>;
+  settleAll: (expected: Balance, months: readonly Month[]) => Promise<MonthSummary[]>;
 };
 
 export type ImportApi = {
@@ -80,11 +92,33 @@ const refreshAfterSettle = (qc: QueryClient): void => {
   setTimeout(() => void qc.invalidateQueries({ queryKey: EXPENSES_KEY }), 0);
 };
 
+const serverMonth = (qc: QueryClient): Month | null => {
+  const overview = qc.getQueryData<ExpensesOverview>(OVERVIEW_KEY);
+  if (overview !== undefined) return overview.currentMonth;
+  const detail = qc
+    .getQueriesData<MonthDetail>({ queryKey: EXPENSES_KEY })
+    .find(([key, data]) => key[1] === "month" && data !== undefined)?.[1];
+  return detail?.currentMonth ?? null;
+};
+
+const namerFor = (qc: QueryClient): ((month: Month) => string) => {
+  const current = serverMonth(qc);
+  return current === null ? (month) => monthName(month, true) : monthNamer(current, monthName);
+};
+
+const failureMessage = (qc: QueryClient, error: unknown, fallback: string): string => {
+  if (error instanceof OfflineError) return OFFLINE_MESSAGE;
+  if (error instanceof ExpensesApiError && error.detail !== null) {
+    return expensesErrorMessage(error.detail, namerFor(qc)) ?? fallback;
+  }
+  return fallback;
+};
+
 const failureHandler =
-  (env: ExpensesCacheEnv, message: string) =>
+  (env: Pick<ExpensesCacheEnv, "qc" | "notify">, message: string) =>
   (error: unknown, _variables: unknown, context: Snapshot | undefined): void => {
     rollback(env.qc, context);
-    env.notify.error(error instanceof OfflineError ? OFFLINE_MESSAGE : message);
+    env.notify.error(failureMessage(env.qc, error, message));
   };
 
 const requireOnline = (env: ExpensesCacheEnv): void => {
@@ -110,6 +144,7 @@ const withExpenses = (d: MonthDetail, expenses: Expense[]): MonthDetail => {
       pairOf(d),
       sorted.map((e) => ({ ...e, month })),
       d.salaries,
+      d.summary.status,
     ),
   };
 };
@@ -124,12 +159,53 @@ const withSalaries = (d: MonthDetail, salaries: Salary[]): MonthDetail => {
       pairOf(d),
       d.expenses.map((e) => ({ ...e, month })),
       salaries,
+      d.summary.status,
     ),
   };
 };
 
 const updateMonth = (qc: QueryClient, month: Month, fn: (d: MonthDetail) => MonthDetail): void => {
   qc.setQueryData<MonthDetail>(monthKey(month), (d) => (d === undefined ? d : fn(d)));
+};
+
+const setMonthStatus = (qc: QueryClient, month: Month, status: MonthStatus): void =>
+  updateMonth(qc, month, (d) => ({ ...d, summary: { ...d.summary, status } }));
+
+const setOverviewStatus = (
+  env: ExpensesCacheEnv,
+  month: Month,
+  status: { kind: "open" } | SettledStatus,
+): void => {
+  env.qc.setQueryData<ExpensesOverview>(OVERVIEW_KEY, (o) =>
+    o === undefined
+      ? o
+      : {
+          ...o,
+          ledger: withMonthStatus(o.ledger, pairOf(o), month, status, o.currentMonth),
+        },
+  );
+};
+
+const keepServerSummary = (qc: QueryClient, summary: MonthSummary): void =>
+  updateMonth(qc, summary.month, (d) => ({ ...d, summary }));
+
+export const monthLockLookup =
+  (qc: QueryClient) =>
+  (month: Month): MonthLock | null => {
+    const detail = qc.getQueryData<MonthDetail>(monthKey(month));
+    if (detail !== undefined) return monthLock(detail.summary.status);
+    const overview = qc.getQueryData<ExpensesOverview>(OVERVIEW_KEY);
+    return overview === undefined ? null : (ledgerLocks(overview.ledger).get(month) ?? null);
+  };
+
+const settlementKeys = (months: readonly Month[]): QueryKey[] => [
+  OVERVIEW_KEY,
+  ...months.map(monthKey),
+];
+
+const prepare = async (env: ExpensesCacheEnv, keys: readonly QueryKey[]): Promise<Snapshot> => {
+  await Promise.all(keys.map((queryKey) => env.qc.cancelQueries({ queryKey })));
+  return snapshot(env.qc, keys);
 };
 
 export const overviewQuery = (env: ExpensesCacheEnv) =>
@@ -151,6 +227,7 @@ export type CreateExpenseVariables = { input: CreateExpenseInput; key: string };
 export const createExpenseMutation = (env: ExpensesCacheEnv) =>
   mutationOptions<Expense, unknown, CreateExpenseVariables, Snapshot>({
     mutationKey: EXPENSES_KEY,
+    networkMode: "always",
     mutationFn: ({ input, key }) => {
       requireOnline(env);
       return env.api.createExpense(input, key);
@@ -192,6 +269,7 @@ export type UpdateExpenseVariables = { id: ExpenseId; month: Month; input: Updat
 export const updateExpenseMutation = (env: ExpensesCacheEnv) =>
   mutationOptions<Expense, unknown, UpdateExpenseVariables, Snapshot>({
     mutationKey: EXPENSES_KEY,
+    networkMode: "always",
     mutationFn: ({ id, input }) => {
       requireOnline(env);
       return env.api.updateExpense(id, input);
@@ -235,6 +313,7 @@ export type RemoveExpenseVariables = { id: ExpenseId; month: Month };
 export const removeExpenseMutation = (env: ExpensesCacheEnv) =>
   mutationOptions<void, unknown, RemoveExpenseVariables, Snapshot>({
     mutationKey: EXPENSES_KEY,
+    networkMode: "always",
     mutationFn: ({ id }) => {
       requireOnline(env);
       return env.api.deleteExpense(id);
@@ -260,6 +339,7 @@ export type SetSalaryVariables = { month: Month; amount: number };
 export const setSalaryMutation = (env: ExpensesCacheEnv) =>
   mutationOptions<Salary, unknown, SetSalaryVariables, Snapshot>({
     mutationKey: EXPENSES_KEY,
+    networkMode: "always",
     mutationFn: ({ month, amount }) => {
       requireOnline(env);
       return env.api.setSalary(month, amount);
@@ -280,65 +360,90 @@ export const setSalaryMutation = (env: ExpensesCacheEnv) =>
     onSettled: () => refreshAfterSettle(env.qc),
   });
 
-export type CreateTransferVariables = { input: CreateTransferInput; key: string };
+export type SettleMonthVariables = { month: Month; expected: Balance };
 
-export const createTransferMutation = (env: ExpensesCacheEnv) =>
-  mutationOptions<Transfer, unknown, CreateTransferVariables, Snapshot>({
+export const settleMonthMutation = (env: ExpensesCacheEnv) =>
+  mutationOptions<MonthSummary, unknown, SettleMonthVariables, Snapshot>({
     mutationKey: EXPENSES_KEY,
-    mutationFn: ({ input, key }) => {
+    networkMode: "always",
+    mutationFn: ({ month, expected }) => {
       requireOnline(env);
-      return env.api.createTransfer(input, key);
+      return env.api.settleMonth(month, expected);
     },
-    onMutate: async ({ input }) => {
+    onMutate: async ({ month, expected }) => {
       if (!env.online()) return { restore: [] };
-      await env.qc.cancelQueries({ queryKey: OVERVIEW_KEY });
-      const context = snapshot(env.qc, [OVERVIEW_KEY]);
-      env.qc.setQueryData<ExpensesOverview>(OVERVIEW_KEY, (o) =>
-        o === undefined
-          ? o
-          : {
-              ...o,
-              ledger: {
-                ...o.ledger,
-                balance: balanceWithTransfer(pairOf(o), o.ledger.balance, input, "add"),
-              },
-            },
-      );
+      const context = await prepare(env, settlementKeys([month]));
+      const status = settledStatus(expected, Date.now());
+      setMonthStatus(env.qc, month, status);
+      setOverviewStatus(env, month, status);
       return context;
     },
-    onError: failureHandler(env, "Couldn't record the settle-up. Try again."),
+    onSuccess: (summary) => {
+      keepServerSummary(env.qc, summary);
+      env.notify.success(`${namerFor(env.qc)(summary.month)} settled`);
+    },
+    onError: failureHandler(env, "Couldn't settle the month. Try again."),
     onSettled: () => refreshAfterSettle(env.qc),
   });
 
-export type RemoveTransferVariables = { id: TransferId };
+export type UnsettleMonthVariables = { month: Month };
 
-export const removeTransferMutation = (env: ExpensesCacheEnv) =>
-  mutationOptions<void, unknown, RemoveTransferVariables, Snapshot>({
+export const unsettleMonthMutation = (env: ExpensesCacheEnv) =>
+  mutationOptions<MonthSummary, unknown, UnsettleMonthVariables, Snapshot>({
     mutationKey: EXPENSES_KEY,
-    mutationFn: ({ id }) => {
+    networkMode: "always",
+    mutationFn: ({ month }) => {
       requireOnline(env);
-      return env.api.deleteTransfer(id);
+      return env.api.unsettleMonth(month);
     },
-    onMutate: async ({ id }) => {
+    onMutate: async ({ month }) => {
       if (!env.online()) return { restore: [] };
-      await env.qc.cancelQueries({ queryKey: OVERVIEW_KEY });
-      const context = snapshot(env.qc, [OVERVIEW_KEY]);
-      env.qc.setQueryData<ExpensesOverview>(OVERVIEW_KEY, (o) => {
-        if (o === undefined) return o;
-        const removed = o.transfers.find((t) => t.id === id);
-        if (removed === undefined) return o;
-        return {
-          ...o,
-          transfers: o.transfers.filter((t) => t.id !== id),
-          ledger: {
-            ...o.ledger,
-            balance: balanceWithTransfer(pairOf(o), o.ledger.balance, removed, "remove"),
-          },
-        };
-      });
+      const context = await prepare(env, settlementKeys([month]));
+      setMonthStatus(env.qc, month, { kind: "open" });
+      setOverviewStatus(env, month, { kind: "open" });
       return context;
     },
-    onError: failureHandler(env, "Couldn't remove the settle-up. Try again."),
+    onSuccess: (summary) => {
+      keepServerSummary(env.qc, summary);
+      env.notify.success(`${namerFor(env.qc)(summary.month)} settlement undone`);
+    },
+    onError: failureHandler(env, "Couldn't undo the settlement. Try again."),
+    onSettled: () => refreshAfterSettle(env.qc),
+  });
+
+export type SettleAllVariables = { expected: Balance; months: readonly Month[] };
+
+export const settleAllMutation = (env: ExpensesCacheEnv) =>
+  mutationOptions<MonthSummary[], unknown, SettleAllVariables, Snapshot>({
+    mutationKey: EXPENSES_KEY,
+    networkMode: "always",
+    mutationFn: ({ expected, months }) => {
+      requireOnline(env);
+      return env.api.settleAll(expected, months);
+    },
+    onMutate: async ({ months: seen }) => {
+      if (!env.online()) return { restore: [] };
+      const ledger = env.qc.getQueryData<ExpensesOverview>(OVERVIEW_KEY)?.ledger;
+      const months = ledger?.months.filter((s) => seen.includes(s.month)) ?? [];
+      const context = await prepare(env, settlementKeys(months.map((s) => s.month)));
+      const at = Date.now();
+      for (const summary of months) {
+        const status = settledStatus(summary.balance, at);
+        setMonthStatus(env.qc, summary.month, status);
+        setOverviewStatus(env, summary.month, status);
+      }
+      return context;
+    },
+    onSuccess: (summaries) => {
+      for (const summary of summaries) keepServerSummary(env.qc, summary);
+      env.notify.success(
+        `${monthsSentence(
+          summaries.map((s) => s.month),
+          namerFor(env.qc),
+        )} settled`,
+      );
+    },
+    onError: failureHandler(env, "Couldn't settle up. Try again."),
     onSettled: () => refreshAfterSettle(env.qc),
   });
 
@@ -347,15 +452,20 @@ export type ImportVariables = { input: ImportInput; key: string };
 export const importMutation = (env: Omit<ExpensesCacheEnv, "api"> & { api: ImportApi }) =>
   mutationOptions<ImportOutcome, unknown, ImportVariables>({
     mutationKey: EXPENSES_KEY,
+    networkMode: "always",
     mutationFn: ({ input, key }) => {
       if (!env.online()) throw new OfflineError();
       return env.api.importRows(input, key);
     },
     onError: (error) =>
       env.notify.error(
-        error instanceof OfflineError
-          ? OFFLINE_MESSAGE
-          : "The import didn't go through. Your selection is still here.",
+        error instanceof ExpensesApiError && error.detail?.kind === "month_locked"
+          ? importRefusedMessage(error.detail.months, namerFor(env.qc))
+          : failureMessage(
+              env.qc,
+              error,
+              "The import didn't go through. Your selection is still here.",
+            ),
       ),
     onSettled: () => refreshAfterSettle(env.qc),
   });

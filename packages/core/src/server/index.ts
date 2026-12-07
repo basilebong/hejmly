@@ -22,13 +22,13 @@ export {
   type MembershipError,
   type MembershipService,
 } from "./auth/membership.ts";
-export { createDb, type Db } from "./db/index.ts";
+export { checkpointWal, createDb, type Db, type WalCheckpoint } from "./db/index.ts";
 export {
   describeForeignKeyViolations,
   type ForeignKeyViolation,
   foreignKeyViolations,
 } from "./db/integrity.ts";
-export { createIdempotency } from "./idempotency/middleware.ts";
+export { createIdempotency, pruneIdempotencyKeys } from "./idempotency/middleware.ts";
 export {
   type AuthedMcpHandler,
   createAuthServerMetadataHandler,

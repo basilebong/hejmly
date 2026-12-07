@@ -1,12 +1,13 @@
 import {
+  type Balance,
   type CreateExpenseInput,
-  type CreateTransferInput,
   DeletedExpenseSchema,
-  DeletedTransferSchema,
   ErrorResponseSchema,
   type Expense,
   ExpenseEnvelopeSchema,
   type ExpenseId,
+  type ExpensesError,
+  ExpensesErrorSchema,
   type ExpensesOverview,
   type Fingerprint,
   type ImportInput,
@@ -16,12 +17,12 @@ import {
   type Month,
   type MonthDetail,
   MonthResponseSchema,
+  type MonthSummary,
   OverviewResponseSchema,
   type Salary,
   SalaryEnvelopeSchema,
-  type Transfer,
-  TransferEnvelopeSchema,
-  type TransferId,
+  SettledMonthEnvelopeSchema,
+  SettledMonthsSchema,
   type UpdateExpenseInput,
 } from "@hejmly/app-expenses/shared";
 import type { UserId } from "@hejmly/core/shared";
@@ -30,12 +31,19 @@ import * as v from "valibot";
 export class ExpensesApiError extends Error {
   readonly status: number;
   readonly kind: string | null;
+  readonly detail: ExpensesError | null;
 
-  constructor(status: number, kind: string | null, message: string) {
+  constructor(
+    status: number,
+    kind: string | null,
+    message: string,
+    detail: ExpensesError | null = null,
+  ) {
     super(message);
     this.name = "ExpensesApiError";
     this.status = status;
     this.kind = kind;
+    this.detail = detail;
   }
 }
 
@@ -48,11 +56,13 @@ const failure = async (res: Response): Promise<ExpensesApiError> => {
     raw = null;
   }
   const parsed = v.safeParse(ErrorResponseSchema, raw);
+  const detail = v.safeParse(ExpensesErrorSchema, raw);
   return parsed.success
     ? new ExpensesApiError(
         res.status,
         parsed.output.kind,
         parsed.output.message ?? parsed.output.kind,
+        detail.success ? detail.output : null,
       )
     : new ExpensesApiError(res.status, null, `HTTP ${res.status}`);
 };
@@ -75,15 +85,20 @@ const jsonInit = (method: string, body: unknown, idempotencyKey?: string): Reque
 
 const BASE = "/api/expenses";
 const itemPath = (id: ExpenseId): string => `${BASE}/items/${encodeURIComponent(id)}`;
-const transferPath = (id: TransferId): string => `${BASE}/transfers/${encodeURIComponent(id)}`;
+const settlementPath = (month: Month): string =>
+  `${BASE}/months/${encodeURIComponent(month)}/settlement`;
 
 export const fetchOverview = async (): Promise<ExpensesOverview> => {
   const res = await fetch(`${BASE}/overview`, { credentials: "include" });
   const body = await parseJson(res, OverviewResponseSchema);
   return {
     ...body,
-    ledger: { ...body.ledger, months: [...body.ledger.months] },
-    transfers: [...body.transfers],
+    ledger: {
+      ...body.ledger,
+      months: [...body.ledger.months],
+      settleable: { ...body.ledger.settleable, months: [...body.ledger.settleable.months] },
+      archived: [...body.ledger.archived],
+    },
   };
 };
 
@@ -138,17 +153,20 @@ export const setSalary = async (month: Month, amount: number): Promise<Salary> =
   return (await parseJson(res, SalaryEnvelopeSchema)).salary;
 };
 
-export const createTransfer = async (
-  input: CreateTransferInput,
-  idempotencyKey: string,
-): Promise<Transfer> => {
-  const res = await fetch(`${BASE}/transfers`, jsonInit("POST", input, idempotencyKey));
-  return (await parseJson(res, TransferEnvelopeSchema)).transfer;
+export const settleMonth = async (month: Month, expected: Balance): Promise<MonthSummary> => {
+  const res = await fetch(settlementPath(month), jsonInit("POST", { expected }));
+  return (await parseJson(res, SettledMonthEnvelopeSchema)).summary;
 };
 
-export const deleteTransfer = async (id: TransferId): Promise<void> => {
-  const res = await fetch(transferPath(id), { method: "DELETE", credentials: "include" });
-  if (res.status === 404) return;
-  const body = await parseJson(res, DeletedTransferSchema);
-  if (body.id !== id) throw new Error("delete: id mismatch");
+export const unsettleMonth = async (month: Month): Promise<MonthSummary> => {
+  const res = await fetch(settlementPath(month), { method: "DELETE", credentials: "include" });
+  return (await parseJson(res, SettledMonthEnvelopeSchema)).summary;
+};
+
+export const settleAll = async (
+  expected: Balance,
+  months: readonly Month[],
+): Promise<MonthSummary[]> => {
+  const res = await fetch(`${BASE}/settlements`, jsonInit("POST", { expected, months }));
+  return [...(await parseJson(res, SettledMonthsSchema)).months];
 };

@@ -61,34 +61,44 @@ export const expensesSalaries = sqliteTable(
   ],
 );
 
-export const expensesTransfers = sqliteTable(
-  "expenses_transfers",
+export const expensesSettlements = sqliteTable(
+  "expenses_settlements",
   {
-    id: text("id").primaryKey(),
-    date: text("date").notNull(),
-    fromUserId: text("from_user_id")
-      .notNull()
-      .references(() => users.id, { onDelete: "restrict" }),
-    toUserId: text("to_user_id")
-      .notNull()
-      .references(() => users.id, { onDelete: "restrict" }),
-    amount: integer("amount").notNull(),
-    createdByUserId: text("created_by_user_id").references(() => users.id, {
+    month: text("month").primaryKey(),
+    settledAt: integer("settled_at", { mode: "timestamp_ms" }).notNull(),
+    purgeAt: integer("purge_at", { mode: "timestamp_ms" }).notNull(),
+    purgedAt: integer("purged_at", { mode: "timestamp_ms" }),
+    settledByUserId: text("settled_by_user_id").references(() => users.id, {
       onDelete: "set null",
     }),
-    createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+    fromUserId: text("from_user_id").references(() => users.id, { onDelete: "restrict" }),
+    toUserId: text("to_user_id").references(() => users.id, { onDelete: "restrict" }),
+    amount: integer("amount").notNull(),
+    total: integer("total").notNull(),
   },
   (t) => [
-    index("expenses_transfers_date_idx").on(t.date),
-    check("expenses_transfers_amount_positive", sql`${t.amount} > 0`),
-    check("expenses_transfers_distinct", sql`${t.fromUserId} <> ${t.toUserId}`),
+    index("expenses_settlements_purge_idx").on(t.purgedAt, t.purgeAt),
+    check(
+      "expenses_settlements_month_format",
+      sql`length(${t.month}) = 7 AND ${t.month} GLOB '[0-9][0-9][0-9][0-9]-[0-1][0-9]' AND substr(${t.month}, 6, 2) BETWEEN '01' AND '12'`,
+    ),
+    check(
+      "expenses_settlements_direction",
+      sql`(${t.amount} = 0 AND ${t.fromUserId} IS NULL AND ${t.toUserId} IS NULL) OR (${t.amount} > 0 AND ${t.fromUserId} IS NOT NULL AND ${t.toUserId} IS NOT NULL AND ${t.fromUserId} <> ${t.toUserId})`,
+    ),
+    check("expenses_settlements_total_non_negative", sql`${t.total} >= 0`),
+    check("expenses_settlements_purge_after_settle", sql`${t.purgeAt} > ${t.settledAt}`),
+    check(
+      "expenses_settlements_purged_after_settle",
+      sql`${t.purgedAt} IS NULL OR ${t.purgedAt} >= ${t.settledAt}`,
+    ),
   ],
 );
 
 export type ExpenseRow = typeof expensesItems.$inferSelect;
 export type ExpenseInsert = typeof expensesItems.$inferInsert;
 export type SalaryRow = typeof expensesSalaries.$inferSelect;
-export type TransferRow = typeof expensesTransfers.$inferSelect;
+export type SettlementRow = typeof expensesSettlements.$inferSelect;
 
 export const expensesHousehold = sqliteTable(
   "expenses_household",

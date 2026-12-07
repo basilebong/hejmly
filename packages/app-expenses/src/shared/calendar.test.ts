@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import * as v from "valibot";
 import {
   DaySchema,
+  dayInZone,
   localDay,
   MonthSchema,
   monthOf,
@@ -50,6 +51,21 @@ describe("month helpers", () => {
 
   test("localDay uses the local calendar", () => {
     expect(localDay(new Date(2026, 0, 5, 23, 59))).toBe(parseDay("2026-01-05"));
+  });
+});
+
+describe("dayInZone", () => {
+  test("names the calendar day of an instant in the household's time zone", () => {
+    const at = new Date("2026-11-30T12:00:00Z");
+    expect(dayInZone(at, "UTC")).toBe(parseDay("2026-11-30"));
+    expect(dayInZone(at, "Europe/Zurich")).toBe(parseDay("2026-11-30"));
+    expect(dayInZone(at, "Pacific/Auckland")).toBe(parseDay("2026-12-01"));
+  });
+
+  test("a zone behind UTC can still be on the previous day and month", () => {
+    const at = new Date("2027-01-01T03:00:00Z");
+    expect(dayInZone(at, "America/Los_Angeles")).toBe(parseDay("2026-12-31"));
+    expect(dayInZone(at, "Europe/Zurich")).toBe(parseDay("2027-01-01"));
   });
 });
 

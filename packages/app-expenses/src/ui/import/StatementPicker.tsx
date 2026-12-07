@@ -1,25 +1,27 @@
-import { CheckIcon, MagnifyingGlassIcon, MinusIcon } from "@phosphor-icons/react";
+import { CheckIcon, LockSimpleIcon, MagnifyingGlassIcon, MinusIcon } from "@phosphor-icons/react";
 import * as Checkbox from "@radix-ui/react-checkbox";
 import * as ToggleGroup from "@radix-ui/react-toggle-group";
 import { memo, type ReactElement, useEffect, useRef, useState } from "react";
 import {
   type Candidate,
+  candidateNote,
   groupCheckState,
   type Month,
   type MonthGroup,
   type Picks,
   SPLITS,
   type Split,
+  unselectableNote,
 } from "../../shared/index.ts";
 import { sectionLabelClass } from "../classes.ts";
 import { cn } from "../cn.ts";
 import { monthName, plainAmount, shortDay } from "../format.ts";
 
 const checkboxRootClass =
-  "group -my-2.5 -ml-2.5 flex size-11 shrink-0 items-center justify-center rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-slate-900 disabled:opacity-40";
+  "group -my-2.5 -ml-2.5 flex size-11 shrink-0 items-center justify-center rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-slate-900";
 
 const checkboxBoxClass =
-  "grid size-6 place-items-center rounded-[6px] border-[1.5px] border-slate-500 bg-white group-data-[state=checked]:border-slate-900 group-data-[state=checked]:bg-slate-900 group-data-[state=indeterminate]:border-slate-900 group-data-[state=indeterminate]:bg-slate-900";
+  "grid size-6 place-items-center rounded-[6px] border-[1.5px] border-slate-500 bg-white group-data-[state=checked]:border-slate-900 group-data-[state=checked]:bg-slate-900 group-data-[state=indeterminate]:border-slate-900 group-data-[state=indeterminate]:bg-slate-900 group-disabled:border-slate-200 group-disabled:bg-slate-100";
 
 const SquareCheck = ({
   checked,
@@ -104,11 +106,12 @@ export const StatementRow = memo(function StatementRow({
   onToggle,
   onSplit,
 }: StatementRowProps): ReactElement {
-  const { row, duplicate, fingerprint } = candidate;
+  const { row, fingerprint } = candidate;
   const id = `import-row-${fingerprint}`;
   const day = shortDay(row.date);
   const amount = plainAmount(row.amount, currency);
-  if (duplicate) {
+  const note = candidateNote(candidate, (m) => monthName(m, false));
+  if (note !== null) {
     return (
       <li className="flex gap-3 bg-white px-5 py-3 md:grid md:grid-cols-[2.75rem_4.5rem_1fr_7rem_8rem] md:items-center">
         <span
@@ -116,7 +119,11 @@ export const StatementRow = memo(function StatementRow({
           className="-my-2.5 -ml-2.5 flex size-11 shrink-0 items-center justify-center"
         >
           <span className="grid size-6 place-items-center rounded-[6px] bg-slate-100 text-slate-500">
-            <CheckIcon size={14} weight="bold" />
+            {candidate.state.kind === "locked" ? (
+              <LockSimpleIcon size={14} weight="bold" />
+            ) : (
+              <CheckIcon size={14} weight="bold" />
+            )}
           </span>
         </span>
         <div className="min-w-0 flex-1 md:contents">
@@ -129,7 +136,7 @@ export const StatementRow = memo(function StatementRow({
             </p>
           </div>
           <p className="mt-1.5 text-[13px] text-slate-500 md:col-start-2 md:row-start-1 md:mt-0">
-            {day} · Already imported
+            {day} · {note}
           </p>
         </div>
       </li>
@@ -326,7 +333,7 @@ export const StatementPicker = ({
                   <h2 className={cn(sectionLabelClass, "flex-1")}>{name}</h2>
                   <p className="text-[13px] text-slate-500 tabular-nums">
                     {state.selectable === 0
-                      ? "Already imported"
+                      ? unselectableNote(g.candidates)
                       : `${state.selected} of ${state.selectable}`}
                   </p>
                 </div>

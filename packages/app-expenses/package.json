@@ -22,6 +22,7 @@
     "@radix-ui/react-progress": "1.2.1",
     "@radix-ui/react-radio-group": "1.5.1",
     "@radix-ui/react-toggle-group": "1.2.1",
+    "bunqueue": "2.9.21",
     "clsx": "2.1.1",
     "hono": "4.13.18",
     "tailwind-merge": "3.7.0",

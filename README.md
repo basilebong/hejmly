@@ -10,7 +10,9 @@
 
 - **Groceries, recipes and to-do projects** for the whole household, synced across everyone's phones
 - **Shared expenses for a couple**: a 50/50 list and a by-salary list split by each month's
-  salaries, settle-ups, and bank-statement CSV import that reads the file on your device
+  salaries, month-by-month settling (a settled month's details are deleted from the app a week
+  later, and backups keep them up to 30 more days), and bank-statement CSV import that reads the
+  file on your device
 - **Installs like a native app** and keeps working offline (PWA)
 - **Claude built in**: a secure MCP server lets you manage your lists, recipes and tasks by chat
 - **Private by design**: runs on your own server, sign-in limited to your family
@@ -230,10 +232,15 @@ Todo tools: `todo__list_projects`, `todo__add_project`, `todo__update_project`,
 
 Expenses tools: `expenses__get_overview`, `expenses__get_month`, `expenses__add_expense`,
 `expenses__update_expense`, `expenses__remove_expense`, `expenses__set_my_salary`,
-`expenses__record_transfer`, `expenses__remove_transfer`. Claude sees each month's salary
-split as percentages, never the amounts, and can only set the caller's own salary. A
-percentage plus your own salary still reveals your partner's, so treat the split as
-sensitive. There is no import tool: statements are imported in the app, on your device.
+`expenses__settle_month`, `expenses__settle_all`, `expenses__unsettle_month`. Settling locks a
+month, and its expenses and salaries are deleted from the app 7 days later; the Litestream
+backups (`litestream.yml`, `retention: 720h`) keep them up to 30 more days. Only the month's
+total and who owed whom are kept. Salaries entered for a month with no expenses are deleted
+once a later month has been settled and purged. The settle tools take the balance (and, for
+`expenses__settle_all`, the months) the user confirmed, and refuse if either changed.
+Claude sees each month's salary split as percentages, never the amounts, and can only set
+the caller's own salary. A percentage plus your own salary still reveals your partner's, so
+treat the split as sensitive. There is no import tool: statements are imported in the app, on your device.
 
 ### Test locally with the MCP Inspector
 

@@ -1,12 +1,17 @@
 import {
   loadProblem,
   type Month,
+  monthEntries,
+  monthNamer,
   partnerOf,
   salaryNudge,
   settleUpState,
 } from "@hejmly/app-expenses/shared";
 import {
+  ArchivedRowContent,
+  archivedRowLabel,
   BalanceCard,
+  type DockSettle,
   dockPrimaryClass,
   EmptyExpenses,
   ExpensesDock,
@@ -14,8 +19,10 @@ import {
   ExpensesTopBar,
   MonthRowContent,
   MonthsHeading,
+  monthName,
   monthRowClass,
   monthRowLabel,
+  settleUpReason,
 } from "@hejmly/app-expenses/ui";
 import { FileCsvIcon, WarningCircleIcon } from "@phosphor-icons/react";
 import { useIsMutating, useQuery } from "@tanstack/react-query";
@@ -27,13 +34,7 @@ import { AppFrame } from "@/components/AppFrame";
 import { ConfirmDrawer } from "@/components/ConfirmDrawer";
 import { ExpensesApiError } from "@/lib/expenses-api";
 import { overviewQuery } from "./cache.ts";
-import {
-  ExpenseDrawer,
-  type ExpenseTarget,
-  HistoryDrawer,
-  SalaryDrawer,
-  SettleUpDrawer,
-} from "./drawers.tsx";
+import { ExpenseDrawer, type ExpenseTarget, SalaryDrawer, SettleUpDrawer } from "./drawers.tsx";
 import { useExpensesCacheEnv } from "./env.ts";
 import { clearSavedLayouts } from "./import/layouts.ts";
 import { EXPENSES_KEY } from "./keys.ts";
@@ -44,7 +45,6 @@ type Open =
   | { kind: "expense"; target: ExpenseTarget }
   | { kind: "salary"; month: Month }
   | { kind: "settle" }
-  | { kind: "history" }
   | { kind: "forget" };
 
 const ImportLink = ({ label }: { label: string }): ReactElement => (
@@ -63,6 +63,7 @@ export const ExpensesScreen = (): ReactElement => {
   const opener = useRef<HTMLElement | null>(null);
   const heading = useRef<HTMLHeadingElement | null>(null);
   const nudgeId = useId();
+  const settleReasonId = useId();
 
   const openFrom = (next: Open): void => {
     opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -79,9 +80,7 @@ export const ExpensesScreen = (): ReactElement => {
       <AppFrame destination="expenses">
         <ExpensesSkeleton />
         <ExpensesDock
-          showSettle={false}
-          settleWaiting={false}
-          settleDescribedBy={null}
+          settle={{ kind: "hidden" }}
           importAction={<ImportLink label="Import" />}
           onSettleUp={() => {}}
           onAdd={() => openFrom({ kind: "expense", target: { kind: "add", date: today } })}
@@ -124,15 +123,23 @@ export const ExpensesScreen = (): ReactElement => {
   const data = overview.data;
   const { ledger } = data;
   const nudge = salaryNudge(ledger, data);
-  const settle = settleUpState(ledger);
-  const empty = ledger.months.length === 0 && data.transfers.length === 0;
-  const currentYear = today.slice(0, 4);
+  const settle = settleUpState(ledger, data.currentMonth);
+  const empty = ledger.months.length === 0 && ledger.archived.length === 0;
+  const entries = monthEntries(ledger);
+  const blockedReasonShown = settle.notEnded.length + settle.waiting.length > 0;
+  const dockSettle: DockSettle = empty
+    ? { kind: "hidden" }
+    : settle.kind === "ready"
+      ? {
+          kind: "ready",
+          describedBy: nudge.kind === "none" ? null : nudgeId,
+        }
+      : { kind: "blocked", describedBy: blockedReasonShown ? settleReasonId : null };
 
   return (
     <AppFrame destination="expenses">
       <ExpensesTopBar
         partnerName={partnerOf(data).name}
-        onShowHistory={() => openFrom({ kind: "history" })}
         onForgetLayouts={() => openFrom({ kind: "forget" })}
       />
       {empty ? (
@@ -141,31 +148,44 @@ export const ExpensesScreen = (): ReactElement => {
         <div className="flex-1 overflow-y-auto pb-4">
           <BalanceCard
             household={data}
+            currentMonth={data.currentMonth}
             ledger={ledger}
+            settle={settle}
             nudge={nudge}
             nudgeId={nudgeId}
-            lastTransfer={data.transfers[0] ?? null}
+            settleReasonId={settleReasonId}
             headingRef={heading}
             onAddSalary={(month) => openFrom({ kind: "salary", month })}
-            onShowHistory={() => openFrom({ kind: "history" })}
           />
-          {ledger.months.length > 0 && (
+          {entries.length > 0 && (
             <>
               <MonthsHeading />
               <ul className="divide-y divide-slate-100 border-y border-slate-100 bg-white">
-                {ledger.months.map((summary) => (
-                  <li key={summary.month}>
+                {entries.map((entry) => (
+                  <li key={entry.month}>
                     <Link
                       to="/expenses/$month"
-                      params={{ month: summary.month }}
-                      aria-label={monthRowLabel(summary, data)}
+                      params={{ month: entry.month }}
+                      aria-label={
+                        entry.kind === "month"
+                          ? monthRowLabel(entry.summary, data)
+                          : archivedRowLabel(entry.archived, data)
+                      }
                       className={monthRowClass}
                     >
-                      <MonthRowContent
-                        summary={summary}
-                        household={data}
-                        currentYear={currentYear}
-                      />
+                      {entry.kind === "month" ? (
+                        <MonthRowContent
+                          summary={entry.summary}
+                          household={data}
+                          currentMonth={data.currentMonth}
+                        />
+                      ) : (
+                        <ArchivedRowContent
+                          archived={entry.archived}
+                          household={data}
+                          currentMonth={data.currentMonth}
+                        />
+                      )}
                     </Link>
                   </li>
                 ))}
@@ -175,11 +195,13 @@ export const ExpensesScreen = (): ReactElement => {
         </div>
       )}
       <ExpensesDock
-        showSettle={!empty}
-        settleWaiting={settle.waiting.length > 0}
-        settleDescribedBy={nudge.kind === "none" ? null : nudgeId}
+        settle={dockSettle}
         importAction={<ImportLink label={empty ? "Import statement" : "Import"} />}
         onSettleUp={() => {
+          if (settle.kind === "nothing") {
+            toast.info(settleUpReason(settle, monthNamer(data.currentMonth, monthName)));
+            return;
+          }
           void overview.refetch();
           openFrom({ kind: "settle" });
         }}
@@ -189,6 +211,7 @@ export const ExpensesScreen = (): ReactElement => {
       <ExpenseDrawer
         env={env}
         household={data}
+        currentMonth={data.currentMonth}
         target={open.kind === "expense" ? open.target : null}
         onClose={close}
         onClosed={restoreFocus}
@@ -196,6 +219,7 @@ export const ExpensesScreen = (): ReactElement => {
       <SalaryDrawer
         env={env}
         household={data}
+        currentMonth={data.currentMonth}
         month={open.kind === "salary" ? open.month : null}
         onClose={close}
         onClosed={restoreFocus}
@@ -203,7 +227,6 @@ export const ExpensesScreen = (): ReactElement => {
       <SettleUpDrawer
         env={env}
         overview={data}
-        today={today}
         open={open.kind === "settle"}
         onCheckAgain={() => void overview.refetch()}
         balance={
@@ -213,13 +236,6 @@ export const ExpensesScreen = (): ReactElement => {
               ? "unchecked"
               : "fresh"
         }
-        onClose={close}
-        onClosed={restoreFocus}
-      />
-      <HistoryDrawer
-        env={env}
-        overview={data}
-        open={open.kind === "history"}
         onClose={close}
         onClosed={restoreFocus}
       />

@@ -1,5 +1,9 @@
 import { dirname, resolve } from "node:path";
-import { createExpensesService } from "@hejmly/app-expenses/server";
+import {
+  createExpensesAnnouncer,
+  createExpensesService,
+  createSettlementPurger,
+} from "@hejmly/app-expenses/server";
 import {
   createCleanupScheduler,
   createGroceryAnnouncer,
@@ -8,6 +12,7 @@ import {
 import { createRecipeService } from "@hejmly/app-recipes/server";
 import { createDueReminders, createTodoService } from "@hejmly/app-todo/server";
 import {
+  checkpointWal,
   createAssistantsService,
   createAuditRecorder,
   createAuth,
@@ -16,6 +21,7 @@ import {
   createPushService,
   fetchPushSender,
   parseAllowedEmails,
+  pruneIdempotencyKeys,
 } from "@hejmly/core/server";
 import { parseRuntimeEnv } from "@hejmly/core/shared";
 import { createApp } from "./composition.ts";
@@ -64,6 +70,7 @@ const todoService = createTodoService(db, { isMember: membership.allowsEmail });
 const expensesService = createExpensesService(db, {
   isMember: membership.allowsEmail,
   currency: env.HEJMLY_CURRENCY,
+  timeZone: env.HEJMLY_TIMEZONE,
 });
 const assistantsService = createAssistantsService(db);
 const audit = createAuditRecorder(db);
@@ -85,6 +92,20 @@ const dueReminders = createDueReminders({
   timeZone: env.HEJMLY_TIMEZONE,
   dataPath: jobsDataPath,
 });
+const expensesAnnouncer = createExpensesAnnouncer({
+  service: expensesService,
+  push: pushService,
+  dataPath: jobsDataPath,
+  timeZone: env.HEJMLY_TIMEZONE,
+});
+const settlementPurger = createSettlementPurger({
+  service: expensesService,
+  dataPath: jobsDataPath,
+  pruneExpired: () => {
+    pruneIdempotencyKeys(db, new Date());
+  },
+  checkpoint: () => (checkpointWal(db).busy ? { kind: "busy" } : { kind: "done" }),
+});
 
 const app = createApp({
   auth,
@@ -96,7 +117,7 @@ const app = createApp({
   staticRoot,
   audit,
   assistants: { service: assistantsService },
-  expenses: { service: expensesService },
+  expenses: { service: expensesService, announcer: expensesAnnouncer },
   grocery: { service: groceryService, cleanup, announcer },
   push: { service: pushService },
   recipes: { service: recipeService },
@@ -105,15 +126,29 @@ const app = createApp({
 
 const server = Bun.serve({ port: env.PORT, fetch: app.fetch });
 
+const GRACEFUL_STOP_MS = 2000;
+
+// Open MCP SSE streams (GET /mcp) hold a graceful stop until Bun's idle timeout, past Docker's 10 s grace.
+const stopServer = async (): Promise<void> => {
+  const graceful = server.stop().then(() => true);
+  const timedOut = new Promise<false>((resolve) => setTimeout(resolve, GRACEFUL_STOP_MS, false));
+  if (!(await Promise.race([graceful, timedOut]))) await server.stop(true);
+};
+
 let shuttingDown = false;
 const shutdown = async (signal: NodeJS.Signals): Promise<void> => {
-  if (shuttingDown) return;
+  if (shuttingDown) {
+    console.warn(`Hejmly server received ${signal} again, exiting now`);
+    process.exit(1);
+  }
   shuttingDown = true;
   console.info(`Hejmly server received ${signal}, shutting down`);
+  await stopServer();
+  await settlementPurger.close();
+  await expensesAnnouncer.close();
   await dueReminders.close();
   await announcer.close();
   await cleanup.close();
-  await server.stop();
   process.exit(0);
 };
 

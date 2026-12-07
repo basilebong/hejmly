@@ -5,7 +5,6 @@ import { bodyLimit } from "hono/body-limit";
 import * as v from "valibot";
 import {
   CreateExpenseInputSchema,
-  CreateTransferInputSchema,
   ExpenseIdSchema,
   type ExpensesError,
   expensesErrorStatus,
@@ -13,15 +12,21 @@ import {
   InputMonthSchema,
   PartnerIdSchema,
   SalaryInputSchema,
-  TransferIdSchema,
+  SettleAllInputSchema,
+  SettleInputSchema,
   UpdateExpenseInputSchema,
 } from "../shared/index.ts";
+import type { ExpensesAnnouncer } from "./announcer.ts";
 import type { ExpensesService } from "./service.ts";
 
 export const SMALL_BODY_LIMIT = 16 * 1024;
 export const IMPORT_BODY_LIMIT = 1024 * 1024;
 
-export type ExpensesDeps = { service: ExpensesService; audit: AuditRecorder };
+export type ExpensesDeps = {
+  service: ExpensesService;
+  audit: AuditRecorder;
+  announcer: ExpensesAnnouncer;
+};
 
 type Env = { Variables: SessionVariables };
 
@@ -59,7 +64,19 @@ const viewerOf = (c: Context<Env>): UserId => parseUserId(c.get("user").id);
 
 const fail = (c: Context<Env>, e: ExpensesError) => c.json(e, expensesErrorStatus(e));
 
-export const createExpensesRoutes = ({ service, audit }: ExpensesDeps) => {
+const safely = async (label: string, p: Promise<void>): Promise<void> => {
+  try {
+    await p;
+  } catch (e) {
+    console.error(`expenses ${label} failed`, e);
+  }
+};
+
+const inBackground = (label: string, p: Promise<void>): void => {
+  void safely(label, p);
+};
+
+export const createExpensesRoutes = ({ service, audit, announcer }: ExpensesDeps) => {
   const record = async (
     userId: UserId,
     action: string,
@@ -94,6 +111,7 @@ export const createExpensesRoutes = ({ service, audit }: ExpensesDeps) => {
       const result = await service.createExpense(viewer, parsed.value);
       if (result.kind === "err") return fail(c, result.error);
       await record(viewer, "create_expense", { expenseId: result.value.id });
+      await safely("announce", announcer.expensesAdded(viewer, result.value.createdAt));
       return c.json({ expense: result.value }, 201);
     })
     .patch("/items/:id", small, async (c) => {
@@ -125,8 +143,10 @@ export const createExpensesRoutes = ({ service, audit }: ExpensesDeps) => {
       const viewer = viewerOf(c);
       const result = await service.importRows(viewer, parsed.value);
       if (result.kind === "err") return fail(c, result.error);
-      await record(viewer, "import", { paidBy: parsed.value.paidBy, ...result.value });
-      return c.json(result.value, 201);
+      const { created, skipped, createdAt } = result.value;
+      await record(viewer, "import", { paidBy: parsed.value.paidBy, created, skipped });
+      if (created > 0) await safely("announce", announcer.expensesAdded(viewer, createdAt));
+      return c.json({ created, skipped }, 201);
     })
     .get("/imports/fingerprints", async (c) => {
       const paidBy = parseParam(PartnerIdSchema, c.req.query("paidBy"));
@@ -145,23 +165,41 @@ export const createExpensesRoutes = ({ service, audit }: ExpensesDeps) => {
       await record(viewer, "set_salary", { month });
       return c.json({ salary: result.value });
     })
-    .post("/transfers", small, async (c) => {
-      const parsed = await parseBody(c.req.raw, CreateTransferInputSchema);
+    .post("/months/:month/settlement", small, async (c) => {
+      const month = parseParam(InputMonthSchema, c.req.param("month"));
+      if (month === null) return c.json(invalidInput("Invalid month"), 400);
+      const parsed = await parseBody(c.req.raw, SettleInputSchema);
       if (!parsed.ok) return c.json(invalidInput(), 400);
       const viewer = viewerOf(c);
-      const result = await service.createTransfer(viewer, parsed.value);
+      const result = await service.settleMonth(viewer, month, parsed.value.expected);
       if (result.kind === "err") return fail(c, result.error);
-      await record(viewer, "create_transfer", { transferId: result.value.id });
-      return c.json({ transfer: result.value }, 201);
+      await record(viewer, "settle_month", { month });
+      inBackground("announce", announcer.monthsSettled(viewer, [result.value]));
+      return c.json({ summary: result.value }, 201);
     })
-    .delete("/transfers/:id", async (c) => {
-      const id = parseParam(TransferIdSchema, c.req.param("id"));
-      if (id === null) return c.json(invalidInput("Invalid transfer id"), 400);
+    .delete("/months/:month/settlement", async (c) => {
+      const month = parseParam(InputMonthSchema, c.req.param("month"));
+      if (month === null) return c.json(invalidInput("Invalid month"), 400);
       const viewer = viewerOf(c);
-      const result = await service.removeTransfer(viewer, id);
+      const result = await service.unsettleMonth(viewer, month);
       if (result.kind === "err") return fail(c, result.error);
-      await record(viewer, "remove_transfer", { transferId: id });
-      return c.json({ id: result.value.id });
+      await record(viewer, "unsettle_month", { month });
+      inBackground("announce", announcer.monthReopened(viewer, month));
+      return c.json({ summary: result.value });
+    })
+    .post("/settlements", small, async (c) => {
+      const parsed = await parseBody(c.req.raw, SettleAllInputSchema);
+      if (!parsed.ok) return c.json(invalidInput(), 400);
+      const viewer = viewerOf(c);
+      const result = await service.settleAll(viewer, {
+        months: parsed.value.months,
+        balance: parsed.value.expected,
+      });
+      if (result.kind === "err") return fail(c, result.error);
+      const months = result.value.map((s) => s.month);
+      await record(viewer, "settle_all", { months });
+      inBackground("announce", announcer.monthsSettled(viewer, result.value));
+      return c.json({ months: result.value }, 201);
     });
 };
 

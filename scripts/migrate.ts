@@ -18,6 +18,24 @@ if (dbPath !== ":memory:") {
 }
 
 const db = createDb({ path: dbPath });
+
+const transfersTable = db.$client
+  .query("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'expenses_transfers'")
+  .get();
+if (transfersTable !== null) {
+  const row: unknown = db.$client.query("SELECT COUNT(*) AS n FROM expenses_transfers").get();
+  if (typeof row !== "object" || row === null || !("n" in row) || typeof row.n !== "number") {
+    throw new Error("migrate: could not count expenses_transfers rows");
+  }
+  const transfers = row.n;
+  if (transfers > 0) {
+    console.error(
+      `migrate: refusing to upgrade ${dbPath}. Migration 0017 drops the expenses_transfers table, which holds ${transfers} settle-up transfer(s); that settle-up history would be lost. Settling now works per month. Export or record those transfers, delete them from expenses_transfers, then start again.`,
+    );
+    process.exit(1);
+  }
+}
+
 try {
   migrate(db, { migrationsFolder: "./drizzle" });
 } catch (error) {
