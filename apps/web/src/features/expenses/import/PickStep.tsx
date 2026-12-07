@@ -12,6 +12,7 @@ import {
   ImportInputSchema,
   importedMessage,
   importLimitMessage,
+  isSelectable,
   type Month,
   type MonthLock,
   monthNamer,
@@ -190,11 +191,15 @@ export const PickStep = ({
   const payer = owner === household.me ? "you" : partner.name;
   const amount = money(total.amount, currency);
 
+  const pickable = candidates.some(isSelectable);
+
   const label = submit.isPending
     ? "Importing…"
-    : total.count === 0
-      ? "Pick at least one row"
-      : `Import ${total.count} · ${amount}${hidden > 0 ? ` (${hidden} hidden by search)` : ""}`;
+    : !pickable
+      ? "Nothing to import"
+      : total.count === 0
+        ? "Pick at least one row"
+        : `Import ${total.count} · ${amount}${hidden > 0 ? ` (${hidden} hidden by search)` : ""}`;
 
   const finish = (created: number, skipped: number, months: Month[]): void => {
     if (created > 0) {
@@ -250,7 +255,13 @@ export const PickStep = ({
       <ImportBar
         label={label}
         onPress={press}
-        summary={total.count === 0 ? null : paidBySentence(payer, splitCounts(candidates, choices))}
+        summary={
+          !pickable
+            ? pickPrompt(candidates, partner.name)
+            : total.count === 0
+              ? null
+              : paidBySentence(payer, splitCounts(candidates, choices))
+        }
         message={limit}
         inactive={total.count === 0 || limit !== null}
         busy={submit.isPending}

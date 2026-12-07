@@ -8,7 +8,7 @@ import { withTestAuth } from "@hejmly/core/server/test";
 import { parseUserId } from "@hejmly/core/shared";
 import { shutdownManager } from "bunqueue/client";
 import { parseDay, parseMonth, SETTLEMENT_RETENTION_MS } from "../shared/index.ts";
-import { type CleanupOutcome, createSettlementPurger, type SettlementPurger } from "./purger.ts";
+import { type CheckpointOutcome, createSettlementPurger, type SettlementPurger } from "./purger.ts";
 import { createExpensesService } from "./service.ts";
 
 const ANNA = parseUserId("u_anna");
@@ -17,16 +17,20 @@ const NOV = parseMonth("2026-11");
 const SETTLED_AT = new Date("2026-12-10T12:00:00Z");
 const DUE = new Date(SETTLED_AT.getTime() + SETTLEMENT_RETENTION_MS);
 
-type StartOptions = { now?: () => Date; cleanUp?: () => CleanupOutcome };
+type StartOptions = {
+  now?: () => Date;
+  checkpoint?: () => CheckpointOutcome;
+  pruneExpired?: () => void;
+};
 
 type Ctx = {
   db: Db;
   start: (opts?: StartOptions) => Promise<SettlementPurger>;
-  cleanups: { count: number };
+  calls: { checkpoints: number; prunes: number };
 };
 
-const DONE: CleanupOutcome = { kind: "done" };
-const BUSY: CleanupOutcome = { kind: "busy" };
+const DONE: CheckpointOutcome = { kind: "done" };
+const BUSY: CheckpointOutcome = { kind: "busy" };
 
 const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
 
@@ -61,15 +65,19 @@ const withPurger = async (fn: (ctx: Ctx) => Promise<void>): Promise<void> => {
         amount: 60000,
       });
       if (settled.kind === "err") throw new Error("month not settled");
-      const cleanups = { count: 0 };
+      const calls = { checkpoints: 0, prunes: 0 };
       const start = async (opts: StartOptions = {}) => {
         const purger = createSettlementPurger({
           service,
           dataPath: join(dir, "jobs.db"),
           now: opts.now ?? (() => SETTLED_AT),
-          cleanUp: () => {
-            cleanups.count += 1;
-            return opts.cleanUp === undefined ? DONE : opts.cleanUp();
+          pruneExpired: () => {
+            calls.prunes += 1;
+            opts.pruneExpired?.();
+          },
+          checkpoint: () => {
+            calls.checkpoints += 1;
+            return opts.checkpoint === undefined ? DONE : opts.checkpoint();
           },
         });
         started.push(purger);
@@ -77,7 +85,7 @@ const withPurger = async (fn: (ctx: Ctx) => Promise<void>): Promise<void> => {
         return purger;
       };
       try {
-        await fn({ db, start, cleanups });
+        await fn({ db, start, calls });
       } finally {
         for (const purger of started) await purger.close();
         shutdownManager();
@@ -92,23 +100,25 @@ const itemCount = (db: Db) => db.$client.query("SELECT COUNT(*) AS n FROM expens
 
 describe("createSettlementPurger", () => {
   test("nothing happens before a settled month is due", async () => {
-    await withPurger(async ({ db, start, cleanups }) => {
+    await withPurger(async ({ db, start, calls }) => {
       const purger = await start();
-      cleanups.count = 0;
+      calls.checkpoints = 0;
+      calls.prunes = 0;
       expect(await purger.runAt(new Date(DUE.getTime() - 1))).toEqual({
         months: [],
         salaryMonths: [],
         cleanupPending: false,
       });
-      expect(cleanups.count).toBe(0);
+      expect(calls).toEqual({ checkpoints: 0, prunes: 0 });
       expect(itemCount(db)).toEqual({ n: 1 });
     });
   });
 
   test("a due month is purged once, then cleanup runs; repeats find nothing", async () => {
-    await withPurger(async ({ db, start, cleanups }) => {
+    await withPurger(async ({ db, start, calls }) => {
       const purger = await start();
-      cleanups.count = 0;
+      calls.checkpoints = 0;
+      calls.prunes = 0;
       expect(await purger.runAt(DUE)).toEqual({
         months: [NOV],
         salaryMonths: [],
@@ -119,7 +129,7 @@ describe("createSettlementPurger", () => {
         salaryMonths: [],
         cleanupPending: false,
       });
-      expect(cleanups.count).toBe(1);
+      expect(calls).toEqual({ checkpoints: 1, prunes: 1 });
       expect(itemCount(db)).toEqual({ n: 0 });
     });
   });
@@ -140,27 +150,27 @@ describe("createSettlementPurger", () => {
   });
 
   test("runs once at startup, so a restart never waits a full interval", async () => {
-    await withPurger(async ({ db, start, cleanups }) => {
+    await withPurger(async ({ db, start, calls }) => {
       await start({ now: () => DUE });
-      expect(cleanups.count).toBe(1);
+      expect(calls).toEqual({ checkpoints: 1, prunes: 1 });
       expect(itemCount(db)).toEqual({ n: 0 });
     });
   });
 
   test("startup cleans up even when nothing is due, in case the last run stopped short", async () => {
-    await withPurger(async ({ db, start, cleanups }) => {
+    await withPurger(async ({ db, start, calls }) => {
       await start();
-      expect(cleanups.count).toBe(1);
+      expect(calls).toEqual({ checkpoints: 1, prunes: 1 });
       expect(itemCount(db)).toEqual({ n: 1 });
     });
   });
 
-  test("a cleanup blocked by a reader is retried on every check until it completes", async () => {
-    await withPurger(async ({ start, cleanups }) => {
-      const outcomes: CleanupOutcome[] = [];
-      const purger = await start({ cleanUp: () => outcomes.shift() ?? DONE });
-      outcomes.push(BUSY, BUSY, DONE);
-      cleanups.count = 0;
+  test("a busy checkpoint is retried on every check, logged once, and its completion logged", async () => {
+    await withPurger(async ({ start, calls }) => {
+      const outcomes: CheckpointOutcome[] = [];
+      const purger = await start({ checkpoint: () => outcomes.shift() ?? DONE });
+      outcomes.push(BUSY, BUSY, BUSY, DONE);
+      calls.checkpoints = 0;
       const warn = spyOn(console, "warn").mockImplementation(() => {});
       const info = spyOn(console, "info").mockImplementation(() => {});
       try {
@@ -169,11 +179,13 @@ describe("createSettlementPurger", () => {
           salaryMonths: [],
           cleanupPending: true,
         });
-        expect(await purger.runAt(DUE)).toEqual({
-          months: [],
-          salaryMonths: [],
-          cleanupPending: true,
-        });
+        for (let i = 0; i < 2; i += 1) {
+          expect(await purger.runAt(DUE)).toEqual({
+            months: [],
+            salaryMonths: [],
+            cleanupPending: true,
+          });
+        }
         expect(await purger.runAt(DUE)).toEqual({
           months: [],
           salaryMonths: [],
@@ -184,10 +196,16 @@ describe("createSettlementPurger", () => {
           salaryMonths: [],
           cleanupPending: false,
         });
-        expect(cleanups.count).toBe(3);
+        expect(calls.checkpoints).toBe(4);
         expect(warn.mock.calls).toEqual([
-          ["expenses: cleanup after purge is blocked by a reader; retrying", { months: [NOV] }],
-          ["expenses: cleanup after purge is blocked by a reader; retrying", { months: [NOV] }],
+          [
+            "expenses: WAL checkpoint after purge is blocked by a reader; retrying on every check",
+            { months: [NOV] },
+          ],
+        ]);
+        expect(info.mock.calls).toEqual([
+          ["expenses: deleted the details of settled months", { months: [NOV] }],
+          ["expenses: WAL checkpoint after purge completed", { months: [NOV] }],
         ]);
       } finally {
         warn.mockRestore();
@@ -196,17 +214,72 @@ describe("createSettlementPurger", () => {
     });
   });
 
-  test("a failing cleanup is logged, not thrown, the purge stands and it is retried", async () => {
-    await withPurger(async ({ db, start, cleanups }) => {
+  test("expired idempotency rows are pruned on every check, even while the checkpoint is busy", async () => {
+    await withPurger(async ({ start, calls }) => {
+      const purger = await start({ checkpoint: () => BUSY });
+      calls.prunes = 0;
+      const warn = spyOn(console, "warn").mockImplementation(() => {});
+      const info = spyOn(console, "info").mockImplementation(() => {});
+      try {
+        await purger.runAt(DUE);
+        await purger.runAt(DUE);
+        await purger.runAt(DUE);
+        expect(calls.prunes).toBe(3);
+      } finally {
+        warn.mockRestore();
+        info.mockRestore();
+      }
+    });
+  });
+
+  test("a failing prune is logged and does not skip the checkpoint, and is retried", async () => {
+    await withPurger(async ({ start, calls }) => {
       let fail = false;
       const purger = await start({
-        cleanUp: () => {
+        pruneExpired: () => {
+          if (fail) throw new RangeError("locked");
+        },
+      });
+      fail = true;
+      calls.checkpoints = 0;
+      calls.prunes = 0;
+      const error = spyOn(console, "error").mockImplementation(() => {});
+      const info = spyOn(console, "info").mockImplementation(() => {});
+      try {
+        expect(await purger.runAt(DUE)).toEqual({
+          months: [NOV],
+          salaryMonths: [],
+          cleanupPending: true,
+        });
+        expect(calls).toEqual({ checkpoints: 1, prunes: 1 });
+        expect(error.mock.calls).toEqual([
+          ["expenses: pruning expired idempotency rows failed", { error: "RangeError" }],
+        ]);
+        fail = false;
+        expect(await purger.runAt(DUE)).toEqual({
+          months: [],
+          salaryMonths: [],
+          cleanupPending: false,
+        });
+        expect(calls).toEqual({ checkpoints: 2, prunes: 2 });
+      } finally {
+        error.mockRestore();
+        info.mockRestore();
+      }
+    });
+  });
+
+  test("a failing checkpoint is logged, not thrown, the purge stands and it is retried", async () => {
+    await withPurger(async ({ db, start, calls }) => {
+      let fail = false;
+      const purger = await start({
+        checkpoint: () => {
           if (fail) throw new TypeError("disk full");
           return DONE;
         },
       });
       fail = true;
-      cleanups.count = 0;
+      calls.checkpoints = 0;
       const error = spyOn(console, "error").mockImplementation(() => {});
       const info = spyOn(console, "info").mockImplementation(() => {});
       try {
@@ -217,7 +290,7 @@ describe("createSettlementPurger", () => {
         });
         expect(itemCount(db)).toEqual({ n: 0 });
         expect(error.mock.calls).toEqual([
-          ["expenses: cleanup after purge failed", { error: "TypeError", months: [NOV] }],
+          ["expenses: WAL checkpoint after purge failed", { error: "TypeError", months: [NOV] }],
         ]);
         fail = false;
         expect(await purger.runAt(DUE)).toEqual({
@@ -225,7 +298,7 @@ describe("createSettlementPurger", () => {
           salaryMonths: [],
           cleanupPending: false,
         });
-        expect(cleanups.count).toBe(2);
+        expect(calls.checkpoints).toBe(2);
       } finally {
         error.mockRestore();
         info.mockRestore();

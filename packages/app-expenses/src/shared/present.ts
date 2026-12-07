@@ -11,7 +11,9 @@ import {
   type MonthStatus,
   type MonthSummary,
   monthSettleability,
+  notSettleableBalance,
   type Pair,
+  sameBalance,
   shareOf,
   type UnsettleableReason,
   type Weights,
@@ -224,6 +226,38 @@ export const restText = (
     )
     .exhaustive();
 
+export type BalanceSubline = { main: string; rest: string | null };
+
+export const balanceSubline = (
+  ledger: Ledger,
+  settle: SettleUpState,
+  household: Household,
+  format: (minor: number) => string,
+): BalanceSubline => {
+  const even = ledger.balance.kind === "even";
+  if (settle.kind === "nothing") {
+    return { main: even ? "Nothing open to settle" : "In months you can't settle yet", rest: null };
+  }
+  return {
+    main: even ? "Even across months not settled yet" : "Across months not settled yet",
+    rest: restText(notSettleableBalance(ledger, pairOf(household)), household, format),
+  };
+};
+
+export const monthRowOutcome = (
+  summary: MonthSummary,
+  household: Household,
+  format: (minor: number) => string,
+): string =>
+  summary.status.kind === "open"
+    ? [
+        monthShareText(summary.balance, household, format),
+        summary.waitingTotal > 0 ? waitingLabel(summary.weights, household) : null,
+      ]
+        .filter((p) => p !== null)
+        .join(", ")
+    : monthOutcomeText(summary.status.settlement, household, format);
+
 export const monthStatusLabel = (
   status: MonthStatus,
   date: (at: number) => string,
@@ -306,9 +340,10 @@ export const expensesErrorMessage = (
       notSettleableMessage(month, reason, name),
     )
     .with({ kind: "nothing_to_settle" }, () => "There's nothing to settle right now.")
-    .with(
-      { kind: "settlement_stale" },
-      () => "The balance changed. Check the new amount and try again.",
+    .with({ kind: "settlement_stale" }, ({ expected, actual }) =>
+      sameBalance(expected, actual)
+        ? "The months ready to settle changed. Check them and try again."
+        : "The balance changed. Check the new amount and try again.",
     )
     .with(
       { kind: "month_not_settled" },
@@ -358,13 +393,15 @@ export const monthNamer =
 export const oldestFirstMonths = (months: readonly Month[]): Month[] =>
   [...months].sort(oldestFirst);
 
-export const monthsSentence = (months: readonly Month[], name: (m: Month) => string): string => {
-  const [first, second] = oldestFirstMonths(months);
-  if (first === undefined) return "";
-  if (months.length === 1) return name(first);
-  if (months.length === 2 && second !== undefined) return `${name(first)} and ${name(second)}`;
-  return `${months.length} months`;
+export const monthsList = (months: readonly Month[], name: (m: Month) => string): string => {
+  const names = oldestFirstMonths(months).map(name);
+  const last = names.pop();
+  if (last === undefined) return "";
+  return names.length === 0 ? last : `${names.join(", ")} and ${last}`;
 };
+
+export const monthsSentence = (months: readonly Month[], name: (m: Month) => string): string =>
+  months.length > 2 ? `${months.length} months` : monthsList(months, name);
 
 export const diffExpense = (
   before: CreateExpenseInput,

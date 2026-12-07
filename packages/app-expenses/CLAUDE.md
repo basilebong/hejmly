@@ -61,10 +61,16 @@ Shared expenses for a household of exactly two people: a **50/50** list and a
   months, `sameSettleable`) still matches, it is `settlement_stale` (409). The
   MCP settle tools require the same `expected` (and `months`); there is no
   "settle whatever is there" call.
-- **One clock.** The overview and month responses carry the server's
-  `currentMonth` (in `HEJMLY_TIMEZONE`). The web uses it for every
-  settleability check, optimistic ledger update and year-aware month name;
-  the device's date only picks the default date of a new expense.
+- **The server's month decides.** The overview and month responses carry the
+  server's `currentMonth` (in `HEJMLY_TIMEZONE`). The web uses it for every
+  settleability check, optimistic ledger update and year-aware month name.
+  The device clock still drives three things: the default date of a new
+  expense, whether the month screen shows the undo button
+  (`monthUnsettleability` with the device's now) and the deletion date the
+  settle drawers show before settling (device now + 7 days). For the last two
+  the server is the authority: it decides with its own `now` and stores
+  `purge_at`, so a skewed device clock only yields a refusal toast or a
+  preview date off by the skew.
 - **Settled months are locked.** Every write that touches a settled or
   archived month (create, update from or to it, remove, import, salary) is
   `month_locked` (409); `lockedAmong` in the service is the one check.
@@ -75,18 +81,27 @@ Shared expenses for a household of exactly two people: a **50/50** list and a
   over `duplicate`: after a purge the fingerprints are gone).
 - **Settled details are purged.** `SETTLEMENT_RETENTION_MS` (7 days) after
   settling, `purgeDue` deletes the month's `expenses_items` and
-  `expenses_salaries` and sets `purged_at`. It also deletes the salaries of
-  months that have no expenses (they can never be settled) on or before the
-  latest archived month. What stays is a tombstone: month, `settled_at`,
-  `purged_at`, `total` and the settlement. The tombstone's direction columns
-  keep both partners' `user` rows alive (`ON DELETE RESTRICT`); that is by
-  design, not a leak to fix. `purgeDue` is idempotent and not viewer-scoped.
-  After a purge, `apps/server` prunes idempotency rows older than 24 h (they
-  hold JSON response bodies) and truncates the WAL with `checkpointWal`, which
-  runs with a zero busy timeout and reports `busy` when a reader holds the
-  WAL. The purger retries that cleanup on every later tick, and once at
-  startup, until it reports done. Core turns on `secure_delete`, so freed pages
-  are overwritten. Logs name months only.
+  `expenses_salaries` and sets `purged_at`. It also deletes abandoned
+  salaries: a salary row whose month has no expenses, is on or before the
+  latest archived month, and whose `updated_at` is at least
+  `SETTLEMENT_RETENTION_MS` old. Such a month is still open (expenses can be
+  added and it can then be settled); a salary nobody touched for a week, in an
+  expense-less month the household has already settled past, is treated as
+  abandoned. A recently set one stays until it is a week old. What stays is a
+  tombstone: month, `settled_at`, `purged_at`, `total` and the settlement.
+  The tombstone's direction columns keep both partners' `user` rows alive
+  (`ON DELETE RESTRICT`); that is by design, not a leak to fix. `purgeDue` is idempotent and not viewer-scoped.
+  After a purge the purger runs a cleanup: `pruneExpired` (`apps/server`
+  prunes idempotency rows older than 24 h; they hold JSON response bodies)
+  and then `checkpoint` (`checkpointWal`, a WAL truncate with a zero busy
+  timeout that reports `busy` when a reader holds the WAL). The prune runs on
+  every cleanup whatever the checkpoint does. The cleanup runs once at
+  startup and on every later tick until the checkpoint reports done; a busy
+  checkpoint is logged once per pending cleanup, and its completion once. Under
+  Litestream the checkpoint is usually busy: Litestream holds a read lock
+  almost all the time and runs its own checkpoints, so the WAL is usually
+  folded by Litestream, and the app's truncate is best effort. Core turns on
+  `secure_delete`, so freed pages are overwritten. Logs name months only.
 - **Backups outlive the purge.** Litestream (`litestream.yml`,
   `retention: 720h`) keeps snapshots and WAL for 30 days, so purged details
   stay in backups up to 30 more days. Every place that tells people about

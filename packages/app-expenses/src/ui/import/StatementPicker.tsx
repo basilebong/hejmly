@@ -18,10 +18,10 @@ import { cn } from "../cn.ts";
 import { monthName, plainAmount, shortDay } from "../format.ts";
 
 const checkboxRootClass =
-  "group -my-2.5 -ml-2.5 flex size-11 shrink-0 items-center justify-center rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-slate-900 disabled:opacity-40";
+  "group -my-2.5 -ml-2.5 flex size-11 shrink-0 items-center justify-center rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-slate-900";
 
 const checkboxBoxClass =
-  "grid size-6 place-items-center rounded-[6px] border-[1.5px] border-slate-500 bg-white group-data-[state=checked]:border-slate-900 group-data-[state=checked]:bg-slate-900 group-data-[state=indeterminate]:border-slate-900 group-data-[state=indeterminate]:bg-slate-900";
+  "grid size-6 place-items-center rounded-[6px] border-[1.5px] border-slate-500 bg-white group-data-[state=checked]:border-slate-900 group-data-[state=checked]:bg-slate-900 group-data-[state=indeterminate]:border-slate-900 group-data-[state=indeterminate]:bg-slate-900 group-disabled:border-slate-200 group-disabled:bg-slate-100";
 
 const SquareCheck = ({
   checked,

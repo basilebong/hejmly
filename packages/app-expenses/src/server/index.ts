@@ -1,7 +1,7 @@
 export type { AnnounceJobData, ExpensesAnnouncer, ExpensesAnnouncerOptions } from "./announcer.ts";
 export { ANNOUNCE_GRACE_MS, ANNOUNCE_WINDOW_MS, createExpensesAnnouncer } from "./announcer.ts";
 export type {
-  CleanupOutcome,
+  CheckpointOutcome,
   PurgedMonths,
   SettlementPurger,
   SettlementPurgerOptions,

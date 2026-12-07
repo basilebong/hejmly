@@ -398,7 +398,8 @@ describe("expenses announcer: job store", () => {
         const purger = createSettlementPurger({
           service,
           dataPath,
-          cleanUp: () => ({ kind: "done" }),
+          pruneExpired: () => {},
+          checkpoint: () => ({ kind: "done" }),
         });
         const announcer = createExpensesAnnouncer({
           service,

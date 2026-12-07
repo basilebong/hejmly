@@ -9,12 +9,13 @@ const SCHEDULE_ID = "expenses-settlement-purge";
 
 export type PurgedMonths = { months: Month[]; salaryMonths: Month[]; cleanupPending: boolean };
 
-export type CleanupOutcome = { kind: "done" } | { kind: "busy" };
+export type CheckpointOutcome = { kind: "done" } | { kind: "busy" };
 
 export type SettlementPurgerOptions = {
   service: Pick<ExpensesService, "purgeDue">;
   dataPath: string;
-  cleanUp: () => CleanupOutcome | Promise<CleanupOutcome>;
+  pruneExpired: () => void;
+  checkpoint: () => CheckpointOutcome | Promise<CheckpointOutcome>;
   checkEveryMs?: number;
   now?: () => Date;
 };
@@ -30,6 +31,7 @@ export const createSettlementPurger = (opts: SettlementPurgerOptions): Settlemen
   const now = opts.now ?? (() => new Date());
   // Starts pending: a previous process may have purged and stopped before its cleanup finished.
   let pending: Month[] | null = [];
+  let busyLogged = false;
 
   const purge = async (at: Date): Promise<PurgeReport> => {
     const result = await opts.service.purgeDue(at);
@@ -49,15 +51,46 @@ export const createSettlementPurger = (opts: SettlementPurgerOptions): Settlemen
     return result.value;
   };
 
-  const cleanUp = async (months: Month[]): Promise<boolean> => {
+  const pruneExpired = (): boolean => {
     try {
-      const outcome = await opts.cleanUp();
-      if (outcome.kind === "done") return true;
-      console.warn("expenses: cleanup after purge is blocked by a reader; retrying", { months });
+      opts.pruneExpired();
+      return true;
     } catch (error) {
-      console.error("expenses: cleanup after purge failed", { error: errorName(error), months });
+      console.error("expenses: pruning expired idempotency rows failed", {
+        error: errorName(error),
+      });
+      return false;
+    }
+  };
+
+  const checkpoint = async (months: Month[]): Promise<boolean> => {
+    try {
+      const outcome = await opts.checkpoint();
+      if (outcome.kind === "done") {
+        if (busyLogged) console.info("expenses: WAL checkpoint after purge completed", { months });
+        busyLogged = false;
+        return true;
+      }
+      if (!busyLogged) {
+        console.warn(
+          "expenses: WAL checkpoint after purge is blocked by a reader; retrying on every check",
+          { months },
+        );
+        busyLogged = true;
+      }
+    } catch (error) {
+      console.error("expenses: WAL checkpoint after purge failed", {
+        error: errorName(error),
+        months,
+      });
     }
     return false;
+  };
+
+  const cleanUp = async (months: Month[]): Promise<boolean> => {
+    const pruned = pruneExpired();
+    const checkpointed = await checkpoint(months);
+    return pruned && checkpointed;
   };
 
   const runAt = async (at: Date): Promise<PurgedMonths> => {

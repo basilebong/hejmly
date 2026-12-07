@@ -27,8 +27,8 @@ import {
   meOf,
   minorDigits,
   monthOf,
+  monthsList,
   monthsSentence,
-  oldestFirstMonths,
   parseExpenseDraft,
   parseMoneyInput,
   parseSalaryDraft,
@@ -655,9 +655,7 @@ export const SettleForm = ({
         )}
       </div>
       {months.length > 1 && (
-        <p className="mt-4 text-sm text-slate-700">
-          Covers {oldestFirstMonths(months).map(nameOf).join(", ")}.
-        </p>
+        <p className="mt-4 text-sm text-slate-700">Covers {monthsList(months, nameOf)}.</p>
       )}
       {notes.length > 0 && (
         <div className="mt-4 rounded-xl bg-slate-50 px-3.5 py-2.5">

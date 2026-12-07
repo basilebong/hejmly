@@ -822,7 +822,7 @@ describe("purging settled months", () => {
     });
   });
 
-  test("salaries in months without expenses, up to the latest archived month, are deleted too", async () => {
+  test("untouched salaries of expense-less months up to the latest archived month are deleted", async () => {
     await withService(async (service, db, time) => {
       okValue(await service.createExpense(ANNA, sofa));
       okValue(await service.createExpense(ANNA, { ...sofa, date: parseDay("2026-10-03") }));
@@ -839,14 +839,37 @@ describe("purging settled months", () => {
       const salaries = () =>
         db.$client.query("SELECT month FROM expenses_salaries ORDER BY month").all();
       expect(salaries()).toEqual([{ month: "2026-10" }, { month: "2026-12" }]);
+      expect(okValue(await service.purgeDue(time.now))).toEqual({ months: [], salaryMonths: [] });
+    });
+  });
 
-      okValue(await service.setSalary(BASILE, parseMonth("2026-08"), 5));
+  test("a salary set recently for an expense-less earlier month survives until untouched for 7 days", async () => {
+    await withService(async (service, db, time) => {
+      const AUG = parseMonth("2026-08");
+      okValue(await service.createExpense(ANNA, sofa));
+      okValue(await service.settleMonth(ANNA, NOV, await seenBalance(service, NOV)));
+      okValue(await service.setSalary(ANNA, AUG, 5));
+      time.advance(SETTLEMENT_RETENTION_MS - 1);
+      okValue(await service.setSalary(BASILE, AUG, 6));
+      time.advance(1);
+      expect(okValue(await service.purgeDue(time.now))).toEqual({
+        months: [NOV],
+        salaryMonths: [AUG],
+      });
+      const salaries = () =>
+        db.$client.query("SELECT user_id, month FROM expenses_salaries ORDER BY month").all();
+      expect(salaries()).toEqual([{ user_id: BASILE, month: "2026-08" }]);
+
+      time.advance(SETTLEMENT_RETENTION_MS - 2);
+      expect(okValue(await service.purgeDue(time.now))).toEqual({ months: [], salaryMonths: [] });
+      expect(salaries()).toEqual([{ user_id: BASILE, month: "2026-08" }]);
+
+      time.advance(1);
       expect(okValue(await service.purgeDue(time.now))).toEqual({
         months: [],
-        salaryMonths: [parseMonth("2026-08")],
+        salaryMonths: [AUG],
       });
-      expect(salaries()).toEqual([{ month: "2026-10" }, { month: "2026-12" }]);
-      expect(okValue(await service.purgeDue(time.now))).toEqual({ months: [], salaryMonths: [] });
+      expect(salaries()).toEqual([]);
     });
   });
 

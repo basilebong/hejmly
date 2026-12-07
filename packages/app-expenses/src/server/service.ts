@@ -33,6 +33,7 @@ import {
   parseExpenseId,
   parseMonth,
   type Salary,
+  SETTLEMENT_RETENTION_MS,
   type Settleable,
   SplitSchema,
   sameBalance,
@@ -615,17 +616,26 @@ export const createExpensesService = (
             .all()
             .map((r) => r.month),
         );
-        const salaryMonths = tx
-          .selectDistinct({ month: expensesSalaries.month })
+        const untouchedSince = new Date(at.getTime() - SETTLEMENT_RETENTION_MS);
+        const abandoned = tx
+          .select({ userId: expensesSalaries.userId, month: expensesSalaries.month })
           .from(expensesSalaries)
-          .where(lte(expensesSalaries.month, latestArchived.month))
+          .where(
+            and(
+              lte(expensesSalaries.month, latestArchived.month),
+              lte(expensesSalaries.updatedAt, untouchedSince),
+            ),
+          )
           .all()
-          .filter((r) => !withExpenses.has(r.month))
-          .map((r) => parseMonth(r.month))
-          .sort(oldestFirst);
-        for (const month of salaryMonths) {
-          tx.delete(expensesSalaries).where(eq(expensesSalaries.month, month)).run();
+          .filter((r) => !withExpenses.has(r.month));
+        for (const r of abandoned) {
+          tx.delete(expensesSalaries)
+            .where(and(eq(expensesSalaries.userId, r.userId), eq(expensesSalaries.month, r.month)))
+            .run();
         }
+        const salaryMonths = [...new Set(abandoned.map((r) => r.month))]
+          .map(parseMonth)
+          .sort(oldestFirst);
         return ok({ months: due, salaryMonths });
       });
     },

@@ -14,19 +14,18 @@ import { match } from "ts-pattern";
 import {
   type ArchivedMonth,
   balanceHeadline,
+  balanceSubline,
   type Household,
   type Ledger,
   type Month,
   type MonthSummary,
   monthNamer,
   monthOutcomeText,
+  monthRowOutcome,
   monthShareText,
   monthStatusLabel,
   monthsSentence,
-  notSettleableBalance,
-  pairOf,
   ratioPercent,
-  restText,
   type SalaryNudge,
   type SettleUpState,
   settleUpNotes,
@@ -231,21 +230,6 @@ type BalanceCardProps = {
   onAddSalary: (month: Month) => void;
 };
 
-const balanceSubline = (
-  ledger: Ledger,
-  settle: SettleUpState,
-  household: Household,
-): { main: string; rest: string | null } => {
-  if (ledger.balance.kind === "even") return { main: "Nothing open to settle", rest: null };
-  if (settle.kind === "nothing") return { main: "In months you can't settle yet", rest: null };
-  return {
-    main: "Across months not settled yet",
-    rest: restText(notSettleableBalance(ledger, pairOf(household)), household, (n) =>
-      money(n, household.currency),
-    ),
-  };
-};
-
 export const BalanceCard = ({
   household,
   currentMonth,
@@ -260,7 +244,7 @@ export const BalanceCard = ({
   const headingId = useId();
   const name = monthNamer(currentMonth, monthName);
   const headline = balanceHeadline(ledger.balance, household);
-  const subline = balanceSubline(ledger, settle, household);
+  const subline = balanceSubline(ledger, settle, household, (n) => money(n, household.currency));
   const debtor =
     headline.kind === "owes" ? household.partners.find((p) => p.id === headline.debtor) : undefined;
   return (
@@ -336,9 +320,7 @@ export const monthRowLabel = (summary: MonthSummary, household: Household): stri
   [
     monthName(summary.month),
     money(summary.total, household.currency),
-    settledLine(summary, household) ??
-      monthWaiting(summary, household) ??
-      monthNet(summary, household),
+    monthRowOutcome(summary, household, (n) => money(n, household.currency)),
     monthStatusLabel(summary.status, statusDate),
   ]
     .filter((p) => p !== null)

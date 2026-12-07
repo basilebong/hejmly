@@ -10,6 +10,7 @@ import {
 } from "./ledger.ts";
 import {
   balanceHeadline,
+  balanceSubline,
   defaultExpenseDay,
   diffExpense,
   expensesErrorMessage,
@@ -19,8 +20,10 @@ import {
   monthEntries,
   monthNamer,
   monthOutcomeText,
+  monthRowOutcome,
   monthShareText,
   monthStatusLabel,
+  monthsList,
   monthsSentence,
   notSettleableMessage,
   ratioPercent,
@@ -338,6 +341,103 @@ describe("restText", () => {
   });
 });
 
+describe("balanceSubline", () => {
+  const fmt = (n: number) => `CHF ${n}`;
+  const subline = (expenses: LedgerExpense[]) => {
+    const ledger = computeLedger(pair, expenses, [], [], DEC);
+    return balanceSubline(ledger, settleUpState(ledger, DEC), household(), fmt);
+  };
+
+  test("nothing open to settle only when nothing is settleable and nothing is owed", () => {
+    expect(subline([])).toEqual({ main: "Nothing open to settle", rest: null });
+    expect(subline([{ amount: 100, paidBy: A, split: "equal", month: DEC }])).toEqual({
+      main: "In months you can't settle yet",
+      rest: null,
+    });
+  });
+
+  test("open months that net to zero still show what settling now would move", () => {
+    expect(
+      subline([
+        { amount: 100, paidBy: A, split: "equal", month: OCT },
+        { amount: 100, paidBy: B, split: "equal", month: DEC },
+      ]),
+    ).toEqual({
+      main: "Even across months not settled yet",
+      rest: "In months you can't settle yet, you owe Anna CHF 50.",
+    });
+  });
+
+  test("a balance with settleable months says what is left over", () => {
+    expect(
+      subline([
+        { amount: 300, paidBy: A, split: "equal", month: OCT },
+        { amount: 100, paidBy: B, split: "equal", month: DEC },
+      ]),
+    ).toEqual({
+      main: "Across months not settled yet",
+      rest: "In months you can't settle yet, you owe Anna CHF 50.",
+    });
+    expect(subline([{ amount: 300, paidBy: A, split: "equal", month: OCT }])).toEqual({
+      main: "Across months not settled yet",
+      rest: null,
+    });
+  });
+});
+
+describe("monthRowOutcome", () => {
+  const fmt = (n: number) => `CHF ${n}`;
+  const summaryOf = (month: typeof NOV, ledger: ReturnType<typeof computeLedger>) => {
+    const found = ledger.months.find((m) => m.month === month);
+    if (found === undefined) throw new Error(`no summary for ${month}`);
+    return found;
+  };
+
+  test("a waiting month names both its net and what it waits for", () => {
+    const ledger = computeLedger(
+      pair,
+      [
+        { amount: 300, paidBy: A, split: "equal", month: NOV },
+        { amount: 100, paidBy: A, split: "income", month: NOV },
+      ],
+      [{ userId: A, month: NOV, amount: 1 }],
+      [],
+      DEC,
+    );
+    expect(monthRowOutcome(summaryOf(NOV, ledger), household(), fmt)).toBe(
+      "You covered CHF 150 of Anna's share, Waiting for Anna's salary",
+    );
+  });
+
+  test("an open month names its net, a settled one its outcome", () => {
+    const ledger = computeLedger(
+      pair,
+      [{ amount: 300, paidBy: A, split: "equal", month: NOV }],
+      [],
+      [],
+      DEC,
+    );
+    const open = summaryOf(NOV, ledger);
+    expect(monthRowOutcome(open, household(), fmt)).toBe("You covered CHF 150 of Anna's share");
+    const settlement: Balance = { kind: "owes", from: B, to: A, amount: 150 };
+    expect(
+      monthRowOutcome(
+        {
+          ...open,
+          status: {
+            kind: "settled",
+            settledAt: 1,
+            purgeAt: 1 + SETTLEMENT_RETENTION_MS,
+            settlement,
+          },
+        },
+        household(),
+        fmt,
+      ),
+    ).toBe(monthOutcomeText(settlement, household(), fmt));
+  });
+});
+
 describe("monthNamer", () => {
   const format = (m: string, withYear: boolean) => (withYear ? `${m} with year` : m);
 
@@ -508,6 +608,20 @@ describe("expensesErrorMessage", () => {
     expect(say({ kind: "nothing_to_settle" })).toBe("There's nothing to settle right now.");
     expect(
       say({ kind: "settlement_stale", expected: { kind: "even" }, actual: { kind: "even" } }),
+    ).toBe("The months ready to settle changed. Check them and try again.");
+    expect(
+      say({
+        kind: "settlement_stale",
+        expected: { kind: "owes", from: A, to: B, amount: 500 },
+        actual: { kind: "owes", from: A, to: B, amount: 500 },
+      }),
+    ).toBe("The months ready to settle changed. Check them and try again.");
+    expect(
+      say({
+        kind: "settlement_stale",
+        expected: { kind: "even" },
+        actual: { kind: "owes", from: A, to: B, amount: 500 },
+      }),
     ).toBe("The balance changed. Check the new amount and try again.");
     expect(say({ kind: "month_not_settled", month: NOV })).toBe(
       "2026-11 isn't settled, so there's nothing to undo.",
@@ -540,6 +654,15 @@ describe("monthsSentence", () => {
     expect(monthsSentence([OCT, NOV], name)).toBe("2026-10 and 2026-11");
     expect(monthsSentence([NOV, OCT], name)).toBe("2026-10 and 2026-11");
     expect(monthsSentence([OCT, NOV, parseMonth("2026-12")], name)).toBe("3 months");
+  });
+});
+
+describe("monthsList", () => {
+  test("names every month, oldest first, joining the last with and", () => {
+    const name = (m: string) => m;
+    expect(monthsList([NOV], name)).toBe("2026-11");
+    expect(monthsList([NOV, OCT], name)).toBe("2026-10 and 2026-11");
+    expect(monthsList([DEC, OCT, NOV], name)).toBe("2026-10, 2026-11 and 2026-12");
   });
 });
 
