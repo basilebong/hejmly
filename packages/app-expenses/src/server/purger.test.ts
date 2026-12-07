@@ -214,6 +214,32 @@ describe("createSettlementPurger", () => {
     });
   });
 
+  test("a purge while the checkpoint is already blocked warns again, naming the new months", async () => {
+    await withPurger(async ({ start }) => {
+      const warn = spyOn(console, "warn").mockImplementation(() => {});
+      const info = spyOn(console, "info").mockImplementation(() => {});
+      try {
+        const purger = await start({ checkpoint: () => BUSY });
+        await purger.runAt(new Date(DUE.getTime() - 1));
+        await purger.runAt(DUE);
+        await purger.runAt(DUE);
+        expect(warn.mock.calls).toEqual([
+          [
+            "expenses: WAL checkpoint after purge is blocked by a reader; retrying on every check",
+            { months: [] },
+          ],
+          [
+            "expenses: WAL checkpoint after purge is blocked by a reader; retrying on every check",
+            { months: [NOV] },
+          ],
+        ]);
+      } finally {
+        warn.mockRestore();
+        info.mockRestore();
+      }
+    });
+  });
+
   test("expired idempotency rows are pruned on every check, even while the checkpoint is busy", async () => {
     await withPurger(async ({ start, calls }) => {
       const purger = await start({ checkpoint: () => BUSY });

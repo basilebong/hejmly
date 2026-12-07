@@ -96,7 +96,10 @@ export const createSettlementPurger = (opts: SettlementPurgerOptions): Settlemen
   const runAt = async (at: Date): Promise<PurgedMonths> => {
     const { months, salaryMonths } = await purge(at);
     const deleted = [...months, ...salaryMonths];
-    if (deleted.length > 0) pending = [...new Set([...(pending ?? []), ...deleted])].sort();
+    if (deleted.length > 0) {
+      pending = [...new Set([...(pending ?? []), ...deleted])].sort();
+      busyLogged = false;
+    }
     if (pending !== null && (await cleanUp(pending))) pending = null;
     return { months, salaryMonths, cleanupPending: pending !== null };
   };
